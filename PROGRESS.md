@@ -92,7 +92,18 @@ Balance with the starting values (not yet tuned):
 - `game/spike.go` proves the four things the new UI needs from graphics.gd: custom drawing, a tween, drag and drop, and a synthetic mouse click that lands by the engine's own hit test. `make spikes` passes headless; `make spikes-window` passes at 1280×720 and 1920×1080.
 - `make balance-same` diffs the balance output against what `main` printed. It passes.
 - No rule, no content value and no screen has changed yet. `make check`, `make balance`, `make smoke` and `make smoke-full` pass as before.
-- Waiting for the go-ahead. Six questions, each with a default, are at the end of `UI_DESIGN.md`.
+- The go-ahead came with all six defaults at the end of `UI_DESIGN.md`.
+
+**U1: the shell and the design system** (2026-11-26)
+
+- A persistent shell: top bar, stage, inspector and action bar, built from containers. The old screens render inside it for now.
+- The top bar on every in-tenure screen: the loop ribbon, a 20-pip tenure track that shows what each past night did, the Dreamer meter with ticks, a limit mark and a ghost segment for tonight's forecast rise, the stores, the Ledger button with a badge.
+- Design tokens, 53 icons, the action button with cost icons, the meter, toasts, a tween helper that ends at once under autoplay. `make swatch` shows them all.
+- `game/model`: view models in plain Go. So far the action, the view choices and the top bar.
+- Four read-only sim queries with tests; `make balance-same` passes.
+- `make smoke-mouse`: the smoke script by synthetic mouse clicks, 19 of them, each checked against the engine's hit test.
+- Every smoke test now also checks, after every press, that each view-model region equals a fresh build.
+- `make smoke-full` plays nine seeds: two wins, seven losses.
 
 ## Definition of done
 
@@ -122,4 +133,4 @@ Balance with the starting values (not yet tuned):
 - The smoke tests press buttons by action id; they do not move a mouse (`DECISIONS.md`, D57). Nobody has clicked through the game by hand yet.
 - The UI is laid out for 1280 by 720 and has only been seen in screenshots from a software renderer. Later screens in a tenure (several open hollows, a fight with four enemies) were exercised by `make smoke-full` but not looked at.
 - `random` loses in about three nights, every time. It meets its target but is a weak floor.
-- The nine seeds that `make smoke-full` passed on in M6 were not written down. `make smoke-full` plays one seed, 20261126. See `UI_DESIGN.md`, question 2.
+- The nine seeds that `make smoke-full` passed on in M6 were not written down. It now plays 20261126 and 1 to 8.

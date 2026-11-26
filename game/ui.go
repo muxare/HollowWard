@@ -4,6 +4,7 @@ import (
 	"graphics.gd/classdb/Button"
 	"graphics.gd/classdb/ColorRect"
 	"graphics.gd/classdb/Control"
+	"graphics.gd/classdb/Font"
 	"graphics.gd/classdb/GridContainer"
 	"graphics.gd/classdb/HBoxContainer"
 	"graphics.gd/classdb/Label"
@@ -19,29 +20,9 @@ import (
 	"graphics.gd/classdb/VBoxContainer"
 	"graphics.gd/variant/Color"
 	"graphics.gd/variant/Float"
+	"graphics.gd/variant/Object"
 	"graphics.gd/variant/Vector2"
 )
-
-// The palette. Placeholder art is shapes, text and these colours.
-var (
-	colBack    = rgb(0x12, 0x10, 0x16)
-	colPanel   = rgb(0x1e, 0x1b, 0x26)
-	colPanelHi = rgb(0x2a, 0x26, 0x35)
-	colLine    = rgb(0x3a, 0x35, 0x48)
-	colText    = rgb(0xd8, 0xd2, 0xc4)
-	colDim     = rgb(0x8c, 0x86, 0x7a)
-	colBlood   = rgb(0x9c, 0x24, 0x2e)
-	colGold    = rgb(0xc9, 0xa2, 0x27)
-	colGood    = rgb(0x5a, 0x96, 0x66)
-	colWarn    = rgb(0xc7, 0x7b, 0x2b)
-	colDream   = rgb(0x7a, 0x5c, 0xb8)
-	colHunger  = rgb(0xcf, 0xbd, 0x9f)
-	colRot     = rgb(0x6f, 0x8f, 0x4a)
-)
-
-func rgb(r, g, b uint8) Color.RGBA {
-	return Color.RGBA{R: Float.X(r) / 255, G: Float.X(g) / 255, B: Float.X(b) / 255, A: 1}
-}
 
 func flat(bg, border Color.RGBA, width, margin int) StyleBoxFlat.Instance {
 	sb := StyleBoxFlat.New()
@@ -55,7 +36,7 @@ func flat(bg, border Color.RGBA, width, margin int) StyleBoxFlat.Instance {
 // newTheme builds the one Theme the whole game uses.
 func newTheme() Theme.Instance {
 	t := Theme.New()
-	t.SetDefaultFontSize(15)
+	t.SetDefaultFontSize(fsBody)
 	t.SetColor("font_color", "Label", colText)
 	t.SetStylebox("panel", "PanelContainer", flat(colPanel, colLine, 1, 10).AsStyleBox())
 	t.SetStylebox("normal", "Button", flat(colPanelHi, colLine, 1, 6).AsStyleBox())
@@ -218,4 +199,35 @@ func rawButton(label string, enabled bool) Button.Instance {
 	b.SetText(label)
 	b.AsBaseButton().SetDisabled(!enabled)
 	return b
+}
+
+// describe notes on a node what it shows, in words. The check that compares a
+// live region with a fresh build reads these.
+func describe(n node, s string) {
+	Object.Instance(n.AsNode().AsObject()).SetMeta("d", s)
+}
+
+// heading is text in the display face.
+func heading(s string, size int, col Color.RGBA) Label.Instance {
+	l := text(s, size, col)
+	if displayFont != Font.Nil {
+		l.AsControl().AddThemeFontOverride("font", displayFont)
+	}
+	return l
+}
+
+// growV lets a control take spare height.
+func growV[T interface{ AsControl() Control.Instance }](c T) T {
+	c.AsControl().SetSizeFlagsVertical(Control.SizeExpandFill)
+	return c
+}
+
+// quiet makes a control and everything in it invisible to the mouse.
+func quiet(n node) {
+	if c, ok := Object.As[Control.Instance](n.AsNode()); ok {
+		c.SetMouseFilter(Control.MouseFilterIgnore)
+	}
+	for _, k := range n.AsNode().GetChildren() {
+		quiet(k)
+	}
 }

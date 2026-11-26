@@ -48,13 +48,13 @@ func (a *App) duskScreen() node {
 		}
 		open++
 		d := content.DistrictID(id)
-		if !a.target.Valid() || s.Hollows[a.target] == nil {
-			a.target = d
+		if !a.ch.Target.Valid() || s.Hollows[a.ch.Target] == nil {
+			a.ch.Target = d
 		}
 		label := fmt.Sprintf("The %s (turned night %d, %d rooms)", d, h.Night, len(h.Rooms))
-		pick := a.button("hollow:"+d.Slug(), label, "Choose this hollow for tonight's party.", true, func() { a.target = d })
+		pick := a.button("hollow:"+d.Slug(), label, "Choose this hollow for tonight's party.", true, func() { a.ch.Target = d })
 		border := colLine
-		if d == a.target {
+		if d == a.ch.Target {
 			border = colGold
 		}
 		lines := vbox(1, pick, text("The Ledger says:", 12, colDim))
@@ -70,13 +70,13 @@ func (a *App) duskScreen() node {
 	// The party.
 	picked := map[int]bool{}
 	var clean []int
-	for _, id := range a.party {
+	for _, id := range a.ch.Party {
 		if id < len(s.Citizens) && s.Citizens[id].Alive && !picked[id] && len(clean) < t.MaxParty {
 			picked[id] = true
 			clean = append(clean, id)
 		}
 	}
-	a.party = clean
+	a.ch.Party = clean
 	people := grid(2, 4)
 	for i := range s.Citizens {
 		c := &s.Citizens[i]
@@ -87,19 +87,19 @@ func (a *App) duskScreen() node {
 		if picked[c.ID] {
 			label = "[in] " + label
 		}
-		can := open > 0 && (picked[c.ID] || len(a.party) < t.MaxParty)
+		can := open > 0 && (picked[c.ID] || len(a.ch.Party) < t.MaxParty)
 		id := c.ID
 		b := a.button(fmt.Sprintf("pick:%d", id), label, traitsTip(c)+"\nWhoever fights tonight works at half strength tomorrow.", can, func() {
 			if picked[id] {
 				var rest []int
-				for _, p := range a.party {
+				for _, p := range a.ch.Party {
 					if p != id {
 						rest = append(rest, p)
 					}
 				}
-				a.party = rest
+				a.ch.Party = rest
 			} else {
-				a.party = append(a.party, id)
+				a.ch.Party = append(a.ch.Party, id)
 			}
 		})
 		if picked[c.ID] {
@@ -107,17 +107,17 @@ func (a *App) duskScreen() node {
 		}
 		add(people, sized(b, 590, 0))
 	}
-	roster := vbox(4, text(fmt.Sprintf("Party: %d of %d picked. They work at half strength tomorrow; the Downed may die.", len(a.party), t.MaxParty), 14, colDim),
+	roster := vbox(4, text(fmt.Sprintf("Party: %d of %d picked. They work at half strength tomorrow; the Downed may die.", len(a.ch.Party), t.MaxParty), 14, colDim),
 		scroll(1210, 205, people))
 
 	var go1 node
-	if open > 0 && a.target.Valid() {
-		c := sim.SendParty(a.target, a.party...)
+	if open > 0 && a.ch.Target.Valid() {
+		c := sim.SendParty(a.ch.Target, a.ch.Party...)
 		ok, why := a.offers(c)
-		if len(a.party) == 0 {
+		if len(a.ch.Party) == 0 {
 			why = "Pick 1 to 4 citizens first."
 		}
-		go1 = a.button(actionID(c), "Send the party into the "+a.target.String(), why, ok, func() { a.send(c) })
+		go1 = a.button(actionID(c), "Send the party into the "+a.ch.Target.String(), why, ok, func() { a.send(c) })
 	} else {
 		go1 = gap(0, 0)
 	}
@@ -126,7 +126,6 @@ func (a *App) duskScreen() node {
 		stay = "Send nobody tonight"
 	}
 	return vbox(8,
-		a.topBar(),
 		a.hint("a turned district is rebuilt from what it lacked. Pick up to four citizens and send them in, or the hollow stays open and feeds the Dreamer."),
 		hbox(12, panel(scroll(380, 230, vbox(12, dream, turned))), panel(scroll(800, 230, hollows))),
 		panel(roster),
@@ -285,7 +284,6 @@ func (a *App) mapScreen() node {
 	add(ways, a.command("Go home", "The district stays turned. Cleared rooms stay cleared.", sim.GoHome()))
 
 	return vbox(8,
-		a.topBar(),
 		text("THE HOLLOW OF THE "+strings.ToUpper(exp.District.String()), 20, colBlood),
 		a.hint("squares are rooms, diamonds hazards, round ones safe rooms, the spiked one the heart. Hover over a room to see why it exists."),
 		hbox(12, panel(a.nodeMap(h, exp.Room, 680, 330)), panel(sized(vbox(10, here, ways), 500, 330))),
@@ -323,7 +321,7 @@ func (a *App) combatScreen() node {
 		card := vbox(2,
 			hbox(8, sized(text(e.Name, 16, col), 250, 0), meter(e.HP, e.MaxHP, colBlood, 120, 12),
 				text(fmt.Sprintf("HP %d/%d  Atk %d  Grd %d  Spd %d", e.HP, e.MaxHP, max(e.Attack+e.AttackMod, 1), e.Guard, e.Speed), 13, colDim)),
-			text("Why it exists: "+e.Cause.Describe()+".", 13, colHunger),
+			text("Why it exists: "+e.Cause.Describe()+".", 13, colSupply),
 			para(intentText(s, e), 14, colWarn, 620),
 		)
 		if st := enemyStatus(e); st != "" {
@@ -369,7 +367,6 @@ func (a *App) combatScreen() node {
 	}
 
 	return vbox(8,
-		a.topBar(),
 		text(fmt.Sprintf("%s, IN THE HOLLOW OF THE %s. ROUND %d OF %d", strings.ToUpper(r.Name), strings.ToUpper(exp.District.String()), exp.Fight.Round, content.T.RoundCap), 18, colBlood),
 		a.hint("every enemy shows what it will do next, and after that. Fastest acts first. A citizen at 0 HP is Downed and may not wake."),
 		hbox(12, panel(scroll(660, 440, foes)), vbox(8, panel(sized(friends, 540, 0)), panel(scroll(540, 170, logBox)))),

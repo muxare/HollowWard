@@ -21,6 +21,7 @@ import (
 // until it shuts down.
 func Main() {
 	classdb.Register[App]()
+	classdb.Register[Canvas]()
 	classdb.Register[Spike]()
 	classdb.Register[spikeCanvas]()
 	classdb.Register[spikeToken]()
@@ -41,7 +42,9 @@ type options struct {
 	autoplay   bool   // play a scripted session through the UI, then quit
 	fail       bool   // autoplay reports a failure (proves the exit code path)
 	full       bool   // autoplay plays a whole tenure through the buttons
+	mouse      bool   // autoplay presses by moving and clicking a synthetic mouse
 	spike      bool   // run the U0 engine spike instead of the game (spike.go)
+	swatch     bool   // show the design system on one page (swatch.go)
 	screenshot string // save the first screen to this PNG, then quit
 	shots      string // autoplay saves a PNG of each screen into this folder
 	seed       uint64 // seed for new tenures (0: from the clock)
@@ -57,6 +60,10 @@ func parseOptions(args []string) options {
 			o.autoplay, o.fail = true, true
 		case arg == "--autoplay-full":
 			o.autoplay, o.full = true, true
+		case arg == "--autoplay-mouse":
+			o.autoplay, o.mouse = true, true
+		case arg == "--swatch":
+			o.swatch = true
 		case arg == "--spike":
 			o.spike = true
 		case strings.HasPrefix(arg, "--screenshot="):

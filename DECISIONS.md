@@ -213,3 +213,31 @@ The UI rebuild follows `UI_BUILD_PROMPT.md` on branch `ui`. Its plan is `UI_DESI
 **D82. The toolchain was assembled the same way as in D10.** This sandbox also reaches GitHub but not `proxy.golang.org` or `go.dev`. Go 1.27.4 was built from the `go1.27.4` tag; Godot 4.7.2 and golangci-lint 2.15.0 came from their GitHub releases and matched the published checksums; the 26 modules were cloned from GitHub at the pinned versions and served from a local file proxy. `go mod verify` passes against the repository's own `go.sum`. Nothing of this is in the repository.
 
 **D83. Still no GDScript.** Nothing in the spike needed it.
+
+## U1: the shell and the design system (2026-11-26)
+
+The six questions at the end of `UI_DESIGN.md` were answered "go": all six defaults stand.
+
+**D84. The screen is a set of regions, and a region is rebuilt only when its view model changes.** This replaces D56. The regions are the top bar, the stage, the inspector, the action bar, the drawer and the page. After every command and every view choice `App.render` builds each region's view model afresh; `App.show` compares it with the last one (`reflect.DeepEqual`) and either leaves the region alone or rebuilds it from that view model alone. Nothing reads the old nodes. A tween may carry a value from where it stood to where the view model puts it, and ends there.
+
+**D85. How that is enforced.** Under every autoplay mode, after every press, `App.verify` builds each view-model region again off screen and compares a dump of the two trees: classes, texts, tooltips, disabled flags, and a line every widget writes about what it draws. A difference fails the run and prints both sides. So `make smoke`, `smoke-full` and `smoke-mouse` each prove, at every step, that what is on screen is what a fresh build shows. Old screens not yet drawn from a view model are rebuilt on every change, as before, and are not compared.
+
+**D86. One Go-defined control, `Canvas`.** It paints through a callback, can have a hit shape that is not its rectangle, takes a click, and can start or receive a drag. Everything drawn by hand uses it. Icons are data, in a 24 unit box; `icon()` builds one from `Polygon2D` and `Line2D` nodes, as the prompt asks, and `painter.glyph` draws the same shapes inside a canvas.
+
+**D87. Every action is registered with its control, and a refused action still takes the click.** `App.register` files each action under its id with the control that carries it; `App.press(id)` is the one path for a click, a key, a drop and autoplay. A button whose command the rules refuse looks disabled but is not: clicking it shows the rule's own reason as a toast beside it. Autoplay may press only what is registered and enabled.
+
+**D88. View choices are a value with pure transitions.** `model.Choices` holds everything the player is looking at. `Choices.Press(id)` is the transition for a view-choice action and `Choices.After(state, events)` tidies up once a command has changed the game. Both are plain Go and tested. They are never saved.
+
+**D89. The mouse smoke test exists from U1.** `--autoplay-mouse` plays the same script, but each press moves a synthetic mouse to the control, checks with the engine's own hit test that the control (or something inside it) is under it, and sends button-down and button-up through `Input.ParseInputEvent`. It fails if the click would land on nothing or on another control, or if the action did not run. It scrolls a control into view first, as a player would. `make smoke-mouse` runs it headless. The steward drag joins it in U2.
+
+**D90. Four read-only queries in `internal/sim`: `Forecast`, `FightCost`, `PreviewAct`, `Initiative`.** To let two of them reuse the rules without copying them, `endDay` now calls `closeDay` (the tick and the dusk) and `act` now calls `perform` (the citizen's move alone). Neither change alters behaviour: `make balance-same` passes and the determinism tests are untouched. `Forecast` leaves an unanswered card unanswered. The tests ask every query at every step of three tenures and compare the state before and after, streams included, then check each answer against what the rules do next.
+
+**D91. `make smoke-full` plays nine seeds:** 20261126 and 1 to 8. The nine of M6 were never written down.
+
+**D92. Fonts.** IM Fell English Roman (Igino Marini, SIL Open Font License 1.1) is bundled in `graphics/fonts/` with its licence, for headings and the Dreamer's voice. Body text stays the engine's built-in face. The `.import` file Godot writes beside the font is tracked, like the icon's.
+
+**D93. Upkeep, Rot and blackcap are verdigris.** The old green sat beside the "good" green. State colours and need colours are now separate sets.
+
+**D94. `--swatch` shows the design system on one page,** and `make swatch` saves a picture of it: every colour token, every icon at 24 and 16, the type scale, the buttons and meters. It is how the icons were judged as silhouettes.
+
+**D95. Window stretch is `canvas_items` with aspect `expand`.** The three sizes in the prompt are 16:9 and show the 1280×720 layout scaled. `make shots` also takes 1440×900, where the canvas is 1280×800 and the layout has to give.

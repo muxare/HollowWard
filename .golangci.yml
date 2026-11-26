@@ -44,6 +44,14 @@ linters:
               desc: "internal/sim must not import the engine"
             - pkg: "hollowward/game"
               desc: "internal/sim must not import the presentation"
+        # View models are plain data: the engine stays out, so `go test` covers them.
+        model-no-engine:
+          list-mode: lax
+          files:
+            - "**/game/model/**"
+          deny:
+            - pkg: "graphics.gd"
+              desc: "game/model is pure Go: only package game may import graphics.gd"
         # graphics.gd warns of breaking changes: keep it behind one package.
         graphics-only-in-game:
           list-mode: lax

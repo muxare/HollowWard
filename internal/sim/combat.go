@@ -385,8 +385,19 @@ func (s *State) wound(index, amount int, l *log) int {
 	return dealt
 }
 
-// act is the acting citizen's move.
+// act is the acting citizen's move, and then whatever the enemies do before
+// the next citizen must choose.
 func (s *State) act(c Command, l *log) error {
+	if err := s.perform(c, l); err != nil {
+		return err
+	}
+	s.Expedition.Fight.Turn++
+	s.runFight(l)
+	return nil
+}
+
+// perform is the acting citizen's move alone. PreviewAct runs it on a copy.
+func (s *State) perform(c Command, l *log) error {
 	t := content.T
 	exp := s.Expedition
 	if exp.Fight == nil {
@@ -493,8 +504,6 @@ func (s *State) act(c Command, l *log) error {
 	default:
 		return fmt.Errorf("%w: unknown action %q", ErrBadArgument, c.Action)
 	}
-	exp.Fight.Turn++
-	s.runFight(l)
 	return nil
 }
 

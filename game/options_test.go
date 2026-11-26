@@ -16,6 +16,8 @@ func TestParseOptions(t *testing.T) {
 		{"shots and seed", []string{"--autoplay", "--shots=/tmp/s", "--seed=42"}, options{autoplay: true, shots: "/tmp/s", seed: 42}},
 		{"a bad seed is ignored", []string{"--seed=many"}, options{}},
 		{"a whole tenure", []string{"--autoplay-full"}, options{autoplay: true, full: true}},
+		{"by mouse", []string{"--autoplay-mouse"}, options{autoplay: true, mouse: true}},
+		{"the design system", []string{"--swatch"}, options{swatch: true}},
 		{"the engine spike", []string{"--spike", "--screenshot=/tmp/s.png"}, options{spike: true, screenshot: "/tmp/s.png"}},
 	}
 	for _, tt := range tests {

@@ -11,12 +11,12 @@ import (
 func (a *App) titleScreen() node {
 	box := vbox(12,
 		gap(0, 90),
-		text("HOLLOW WARD", 54, colText),
+		heading("HOLLOW WARD", 54, colText),
 		para("You are the warden of a walled city built as a lid over something that dreams.", 18, colDim, 700),
 		gap(0, 20),
 		sized(a.button("new-tenure", "Take the keys: a new tenure", "Twenty nights. A reshuffled city.", true, a.newTenure), 360, 44),
 		sized(a.button("continue", "Continue the saved tenure", "", a.hasSave(), a.loadGame), 360, 44),
-		sized(a.button("ledger", "Open the Ledger", "What earlier wardens learned.", true, func() { a.overlay = "ledger" }), 360, 44),
+		sized(a.button("ledger", "Open the Ledger", "What earlier wardens learned.", true, func() { a.ch.Overlay = "ledger" }), 360, 44),
 		gap(0, 10),
 		text(fmt.Sprintf("Wardens before you: %d. Of those, %d kept the lid on.", a.ledger.Tenures, a.ledger.Won), 14, colDim),
 	)
@@ -27,11 +27,11 @@ func (a *App) titleScreen() node {
 }
 
 func (a *App) letterScreen() node {
-	box := vbox(10, text("THE LAST WARDEN'S LETTER", 22, colGold), gap(0, 6))
+	box := vbox(10, heading("THE LAST WARDEN'S LETTER", 22, colGold), gap(0, 6))
 	for _, line := range content.OpeningLetter {
 		add(box, para(line, 17, colText, 760))
 	}
-	add(box, gap(0, 12), sized(a.button("read-letter", "Take the keys", "", true, func() { a.overlay = "" }), 240, 44))
+	add(box, gap(0, 12), sized(a.button("read-letter", "Take the keys", "", true, func() { a.ch.Overlay = "" }), 240, 44))
 	return margin(70, box)
 }
 
@@ -55,11 +55,10 @@ func (a *App) reportScreen() node {
 		add(box, para(line, 14, col, 1150))
 	}
 	return vbox(10,
-		a.topBar(),
 		text(fmt.Sprintf("NIGHT %d: WHAT HAPPENED, AND WHY", night), 20, colGold),
 		a.hint("everything the night made is listed with the city state that made it."),
 		panel(scroll(1200, 500, box)),
-		a.footer(a.button("close-report", "Morning", "", true, func() { a.overlay = "" })),
+		a.footer(a.button("close-report", "Morning", "", true, func() { a.ch.Overlay = "" })),
 	)
 }
 
@@ -119,7 +118,7 @@ func (a *App) ledgerScreen() node {
 		text("THE LEDGER", 26, colText),
 		para(fmt.Sprintf("Passed from warden to warden. It records what each neglect breeds, and it is the only thing that passes on. It grants nothing but knowledge. Wardens so far: %d; %d kept the lid on.", l.Tenures, l.Won), 14, colDim, 1150),
 		panel(scroll(1200, 520, box)),
-		hbox(8, spacer(), a.button("close-ledger", "Close the Ledger", "", true, func() { a.overlay = "" })),
+		hbox(8, spacer(), a.button("close-ledger", "Close the Ledger", "", true, func() { a.ch.Overlay = "" })),
 	)
 }
 
@@ -137,14 +136,14 @@ func (a *App) summaryScreen() node {
 		add(box, para(line, 14, colText, 1130))
 	}
 	return vbox(10,
-		text(head, 34, col),
+		heading(head, 34, col),
 		text(fmt.Sprintf("Nights survived: %d of %d.   The Dreamer: %s of %d.   Citizens alive: %d of %d.",
 			s.Nights, content.T.Nights, tenths(s.Dreamer), content.T.DreamerMax/10, s.Living(), len(s.Citizens)), 16, colText),
 		text("THE CHRONICLE OF THIS TENURE", 16, colGold),
 		panel(scroll(1200, 440, box)),
 		para("The next warden inherits a reshuffled city and the Ledger. Nothing else.", 14, colDim, 1100),
 		hbox(8, spacer(),
-			a.button("ledger", "Open the Ledger", "", true, func() { a.overlay = "ledger" }),
+			a.button("ledger", "Open the Ledger", "", true, func() { a.ch.Overlay = "ledger" }),
 			a.button("new-tenure", "Hand on the keys: a new tenure", "", true, a.newTenure)),
 	)
 }

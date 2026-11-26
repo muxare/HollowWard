@@ -5,8 +5,9 @@
 GO   ?= go
 GD   ?= $(GO) tool gd
 GOLANGCI ?= golangci-lint
+SHELL := /bin/bash
 
-.PHONY: check vet lint test fuzz smoke smoke-full shots spikes spikes-window balance balance-same run editor build build-linux build-macos build-windows clean
+.PHONY: check vet lint test fuzz smoke smoke-full smoke-mouse shots swatch spikes spikes-window balance balance-same run editor build build-linux build-macos build-windows clean
 
 ## check: vet, lint and race tests. Must pass before every commit.
 check: vet lint test
@@ -29,15 +30,34 @@ smoke:
 	$(GD) run --headless -- --autoplay
 
 ## smoke-full: the careful warden plays a whole tenure through the UI's buttons.
+SEEDS ?= 20261126 1 2 3 4 5 6 7 8
 smoke-full:
-	$(GD) run --headless -- --autoplay-full
+	@for seed in $(SEEDS); do \
+		echo "seed $$seed"; \
+		$(GD) run --headless -- --autoplay-full --seed=$$seed 2>&1 | grep -E "^(autoplay|verify):|FAIL" ; \
+		test $${PIPESTATUS[0]} -eq 0 || exit 1; \
+	done
+
+## smoke-mouse: the smoke script again, but every press is a synthetic mouse
+## click at the control that carries the action, found by the engine's own
+## hit test. Fails if a click lands on nothing or on the wrong control.
+smoke-mouse:
+	$(GD) run --headless -- --autoplay-mouse
 
 ## shots: play the smoke script in a real window on a virtual display and save
 ## a PNG of every screen (Linux, needs xvfb).
 SHOTS ?= /tmp/hollow-ward-shots
 shots:
 	mkdir -p $(SHOTS)
-	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run -- --autoplay --shots=$(SHOTS)
+	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run --resolution 1280x720 -- --autoplay --shots=$(SHOTS)
+	mkdir -p $(SHOTS)/1920 $(SHOTS)/1440
+	xvfb-run -a -s "-screen 0 1920x1080x24" $(GD) run --resolution 1920x1080 -- --autoplay --shots=$(SHOTS)/1920
+	xvfb-run -a -s "-screen 0 1440x900x24" $(GD) run --resolution 1440x900 -- --autoplay --shots=$(SHOTS)/1440
+
+## swatch: a picture of the design system: every colour, icon and widget.
+swatch:
+	mkdir -p $(SHOTS)
+	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run --resolution 1280x720 -- --swatch --screenshot=$(SHOTS)/swatch.png
 
 ## spikes: the UI rebuild's engine spike (game/spike.go), headless: a tween,
 ## a synthetic mouse click that lands by hit-testing, and drag and drop.

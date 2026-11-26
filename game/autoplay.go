@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"graphics.gd/variant/Vector2"
+
 	"hollowward/internal/content"
 	"hollowward/internal/policy"
 	"hollowward/internal/sim"
@@ -25,6 +27,9 @@ type autoplay struct {
 	fought bool
 	seen   map[string]bool // screens visited
 	done   bool
+	job    *click     // a mouse click in progress
+	mouse  Vector2.XY // where the synthetic mouse is, in window coordinates
+	clicks int
 }
 
 func newAutoplay(a *App) *autoplay {
@@ -40,11 +45,23 @@ func (p *autoplay) fail(format string, args ...any) {
 	p.app.quit(1)
 }
 
-// press presses a button by its action id, and fails if no such button is on
-// screen and enabled.
+// press presses a control by its action id, and fails if no such control is
+// on screen and enabled. Under --autoplay-mouse the press is a real click: the
+// mouse is moved to the control, the engine's own hit test must find that
+// control under it, and a button-down and button-up are sent.
 func (p *autoplay) press(id string) bool {
-	if !p.app.press(id) {
-		p.fail("the screen offers no enabled button %q", id)
+	a := p.app
+	h := a.find(id)
+	if h == nil || !h.act.Enabled {
+		p.fail("the screen offers no enabled control %q", id)
+		return false
+	}
+	if a.opts.mouse {
+		p.job = &click{id: id, h: h, before: a.pressed[id]}
+		return true
+	}
+	if !a.press(id) {
+		p.fail("pressing %q did nothing", id)
 		return false
 	}
 	p.wait = 2
@@ -58,6 +75,10 @@ func (p *autoplay) step() {
 	a := p.app
 	if p.done || a.dirty {
 		return // let the redraw happen first
+	}
+	if p.job != nil {
+		p.runClick()
+		return
 	}
 	if p.wait > 0 {
 		p.wait--
@@ -162,14 +183,14 @@ func (p *autoplay) city() {
 			a.send(policy.RepairWorst{}.Next(s))
 			s = &a.game.State
 		}
-		a.overlay, a.dirty, p.wait = "", true, 3
+		a.ch.Overlay, a.dirty, p.wait = "", true, 3
 		return
 	}
 	if s.Day == 1 {
 		for i, post := range s.Stewards {
 			want := content.DistrictID(i)
 			if post.District != want {
-				if a.selected != want {
+				if a.ch.Selected != want {
 					p.press("select:" + want.Slug())
 					return
 				}
@@ -181,7 +202,7 @@ func (p *autoplay) city() {
 	} else {
 		for i, post := range s.Stewards {
 			if post.District.Valid() {
-				if a.selected != post.District {
+				if a.ch.Selected != post.District {
 					p.press("select:" + post.District.Slug())
 					return
 				}
@@ -208,7 +229,7 @@ func (p *autoplay) city() {
 func (p *autoplay) dusk() {
 	a := p.app
 	s := &a.game.State
-	if !a.target.Valid() || s.Hollows[a.target] == nil {
+	if !a.ch.Target.Valid() || s.Hollows[a.ch.Target] == nil {
 		p.send(sim.StayHome()) // a quiet night
 		return
 	}
@@ -218,7 +239,7 @@ func (p *autoplay) dusk() {
 		if s.Citizens[i].Alive && want < content.T.MaxParty {
 			want++
 			picked := false
-			for _, id := range a.party {
+			for _, id := range a.ch.Party {
 				picked = picked || id == i
 			}
 			if !picked {
@@ -228,7 +249,7 @@ func (p *autoplay) dusk() {
 		}
 	}
 	p.stage = 3
-	p.send(sim.SendParty(a.target, a.party...))
+	p.send(sim.SendParty(a.ch.Target, a.ch.Party...))
 }
 
 // hollow walks deeper until one room has been fought, then goes home.
@@ -287,8 +308,8 @@ func (p *autoplay) finish() bool {
 			p.fail("the save on disk is not the game in play")
 			return false
 		}
-		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s\n",
-			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer))
+		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s%s\n",
+			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer), p.byMouse())
 		return true
 	}
 	return false
@@ -328,7 +349,7 @@ func (p *autoplay) whole() {
 			p.press("close-upgrades")
 			return false
 		}
-		if a.selected != d {
+		if a.ch.Selected != d {
 			p.press("select:" + d.Slug())
 			return false
 		}
@@ -357,7 +378,7 @@ func (p *autoplay) whole() {
 			return
 		}
 	case sim.CmdSendParty:
-		if a.target != c.District {
+		if a.ch.Target != c.District {
 			p.press("hollow:" + c.District.Slug())
 			return
 		}
@@ -365,15 +386,15 @@ func (p *autoplay) whole() {
 		for _, id := range c.Citizens {
 			want[id] = true
 		}
-		for _, id := range a.party { // untick anyone the warden does not want
+		for _, id := range a.ch.Party { // untick anyone the warden does not want
 			if !want[id] {
 				p.press(fmt.Sprintf("pick:%d", id))
 				return
 			}
 		}
-		if len(a.party) < len(c.Citizens) {
+		if len(a.ch.Party) < len(c.Citizens) {
 			have := map[int]bool{}
-			for _, id := range a.party {
+			for _, id := range a.ch.Party {
 				have[id] = true
 			}
 			for _, id := range c.Citizens {
@@ -383,7 +404,7 @@ func (p *autoplay) whole() {
 				}
 			}
 		}
-		c = sim.SendParty(c.District, a.party...) // the same people, in the order they were ticked
+		c = sim.SendParty(c.District, a.ch.Party...) // the same people, in the order they were ticked
 	}
 	if a.screen == "upgrades" && c.Kind != sim.CmdBuyUpgrade {
 		p.press("close-upgrades")

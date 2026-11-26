@@ -11,26 +11,6 @@ import (
 	"hollowward/internal/sim"
 )
 
-// topBar is the strip every in-tenure screen starts with: the day, the
-// Dreamer, the stores.
-func (a *App) topBar() node {
-	s := &a.game.State
-	t := content.T
-	dream := meter(s.Dreamer, t.DreamerMax, colDream, 240, 16)
-	tip(dream, fmt.Sprintf("The Dreamer: %s of %d.\nIt rises every dusk: by the turned district's Neglect over ten, or by %s on a quiet night, plus %s for every district still turned from an earlier night.\nAt %d the lid breaks and the tenure ends.",
-		tenths(s.Dreamer), t.DreamerMax/10, tenths(t.DreamerQuiet), tenths(t.DreamerPerOpenHollow), t.DreamerMax/10))
-	stores := text(fmt.Sprintf("Coin %d   Grain %d   Timber %d", s.Resources[content.Coin], s.Resources[content.Grain], s.Resources[content.Timber]), 15, colText)
-	tip(stores, "Districts make these each day, by how many residents are working and how well the district's needs are met.\nThey pay for decrees and for some answers to events.")
-	mats := text(fmt.Sprintf("Hungerbone %d   Ash-masks %d   Blackcap %d", s.Materials[content.Hunger], s.Materials[content.Riot], s.Materials[content.Rot]), 15, colHunger)
-	tip(mats, "Dropped in the hollows: hungerbone by Hunger (bred by low Supply), ash-masks by Riot (low Order), blackcap by Rot (low Upkeep).\nThey buy upgrades. To get more of one, let its need fall.")
-	return panel(hbox(18,
-		text(fmt.Sprintf("Night %d of %d", s.Day, t.Nights), 17, colGold),
-		hbox(6, text("Dreamer "+tenths(s.Dreamer)+" / "+fmt.Sprint(t.DreamerMax/10), 15, colDream), dream),
-		stores, mats, spacer(),
-		a.button("ledger", "Ledger", "What earlier wardens learned: which neglect breeds which horror.", true, func() { a.overlay = "ledger" }),
-	))
-}
-
 // footer shows why the last command was refused, if it was.
 func (a *App) footer(kids ...node) node {
 	row := hbox(12)
@@ -99,7 +79,7 @@ func (a *App) districtCard(d *sim.District) node {
 	rep := sim.Neglect(d)
 	col := neglectColour(rep.Neglect)
 	head := hbox(6, districtIcon(d.ID, col),
-		a.button("select:"+d.ID.Slug(), d.ID.String(), "Open the "+d.ID.String()+".", true, func() { a.selected = d.ID }))
+		a.button("select:"+d.ID.Slug(), d.ID.String(), "Open the "+d.ID.String()+".", true, func() { a.ch.Selected = d.ID }))
 	var posted []string
 	for i, p := range s.Stewards {
 		if p.District == d.ID {
@@ -122,7 +102,7 @@ func (a *App) districtCard(d *sim.District) node {
 	}
 	border := colLine
 	switch {
-	case d.ID == a.selected:
+	case d.ID == a.ch.Selected:
 		border = colGold
 	case d.Turned:
 		border = colBlood
@@ -142,7 +122,7 @@ func (a *App) wouldBecome(d *sim.District) []sim.PreviewLine {
 func (a *App) districtPanel() node {
 	s := &a.game.State
 	t := content.T
-	d := &s.Districts[a.selected]
+	d := &s.Districts[a.ch.Selected]
 	def := content.Districts[d.ID]
 	rep := sim.Neglect(d)
 	col := neglectColour(rep.Neglect)
@@ -202,7 +182,7 @@ func (a *App) districtPanel() node {
 		tip(row, fmt.Sprintf("The %s is at %d and loses %d a day. A steward adds %d.\nBelow %d it is ruined: +%d Neglect, and it becomes a hazard room in the hollow (%s).\nAt %d or more it becomes a safe room (%s).",
 			def.Buildings[i].Name, b.Condition, t.BuildingDecay, t.StewardBuilding, t.RuinThreshold, t.NeglectPerRuin, def.Buildings[i].Hazard, t.HavenThreshold, def.Buildings[i].Haven))
 		if b.Warded {
-			add(row, text("warded", 12, colRot))
+			add(row, text("warded", 12, colUpkeep))
 		} else if s.Materials[content.Rot] > 0 || s.CanBuy(content.Ward) {
 			add(row, a.command("Ward ("+matsText(content.Upgrades[content.Ward].Cost())+")", content.Upgrades[content.Ward].Text, sim.BuyUpgrade(content.Ward, d.ID, i)))
 		}
@@ -318,9 +298,9 @@ func (a *App) decreePanel() node {
 		dec := content.Decrees[id]
 		label := dec.Name
 		if dec.Targeted {
-			label += ": " + a.selected.String()
+			label += ": " + a.ch.Selected.String()
 		}
-		b := a.command(label+" ("+costText(dec.Cost)+")", dec.Text, sim.IssueDecree(id, a.selected))
+		b := a.command(label+" ("+costText(dec.Cost)+")", dec.Text, sim.IssueDecree(id, a.ch.Selected))
 		b.AsControl().AddThemeFontSizeOverride("font_size", 13)
 		add(row, b)
 		if id == content.Corvee {
@@ -338,7 +318,7 @@ func (a *App) upgradeScreen() node {
 	box := vbox(8)
 	for id := content.UpgradeID(0); id < content.NumUpgrades; id++ {
 		up := content.Upgrades[id]
-		row := hbox(12, sized(text(up.Name, 16, colText), 220, 0), sized(text(matsText(up.Cost()), 14, colHunger), 230, 0))
+		row := hbox(12, sized(text(up.Name, 16, colText), 220, 0), sized(text(matsText(up.Cost()), 14, colSupply), 230, 0))
 		switch {
 		case up.Building:
 			add(row, sized(text("on a building", 13, colDim), 150, 0))
@@ -351,11 +331,10 @@ func (a *App) upgradeScreen() node {
 		add(box, row)
 	}
 	return vbox(10,
-		a.topBar(),
 		text("UPGRADES", 22, colGold),
 		para("Made from what the hollows drop: hungerbone from Hunger (low Supply), ash-masks from Riot (low Order), blackcap from Rot (low Upkeep). Most take a single material, so letting one need fall, on purpose, is a way to pay for them. Wards are painted on a building: open its district and use the Ward button beside it. Upgrades last this tenure only.", 14, colDim, 1150),
 		panel(box),
-		a.footer(a.button("close-upgrades", "Back to the city", "", true, func() { a.overlay = "" })),
+		a.footer(a.button("close-upgrades", "Back to the city", "", true, func() { a.ch.Overlay = "" })),
 	)
 }
 
@@ -384,9 +363,8 @@ func (a *App) cityScreen() node {
 	if n := a.affordable(); n > 0 {
 		label = fmt.Sprintf("Upgrades (%d you can make)", n)
 	}
-	ups := a.button("upgrades", label, "What the city can make from hungerbone, ash-masks and blackcap.", true, func() { a.overlay = "upgrades" })
+	ups := a.button("upgrades", label, "What the city can make from hungerbone, ash-masks and blackcap.", true, func() { a.ch.Overlay = "upgrades" })
 	return vbox(8,
-		a.topBar(),
 		a.hint("three stewards, six districts. Open a district, send a steward, answer the event, then end the day. Hover over anything to see why."),
 		hbox(12, left, panel(right)),
 		a.footer(ups, end),

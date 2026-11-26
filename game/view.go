@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"hollowward/game/model"
 	"hollowward/internal/content"
 	"hollowward/internal/sim"
 )
@@ -12,7 +13,7 @@ import (
 // cover it.
 
 // tenths prints a value kept in tenths of a point: 235 is "23.5".
-func tenths(v int) string { return fmt.Sprintf("%d.%d", v/10, v%10) }
+func tenths(v int) string { return model.Tenths(v) }
 
 func costText(c content.Cost) string {
 	var parts []string
@@ -42,12 +43,7 @@ func causeLine(c sim.NeglectCause) string {
 	return fmt.Sprintf("%4.1f  %s", float64(c.Thirds)/3, capital(c.Describe()))
 }
 
-func capital(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}
+func capital(s string) string { return model.Capital(s) }
 
 // riseText says why the Dreamer rose: one line of the dusk screen.
 func riseText(r sim.Rise) string {
@@ -191,33 +187,8 @@ func roomTip(r *sim.Room) string {
 	return b.String()
 }
 
-// actionID names the UI action for a command: the id of the button that
-// sends it. Autoplay presses buttons by these ids.
-func actionID(c sim.Command) string {
-	switch c.Kind {
-	case sim.CmdAssignSteward:
-		return fmt.Sprintf("assign:%d:%s:%d:%d", c.Steward, c.District.Slug(), c.Need, c.Building)
-	case sim.CmdRecallSteward:
-		return fmt.Sprintf("recall:%d", c.Steward)
-	case sim.CmdIssueDecree:
-		if content.Decrees[c.Decree].Targeted {
-			return fmt.Sprintf("decree:%s:%s", content.Decrees[c.Decree].Slug, c.District.Slug())
-		}
-		return "decree:" + content.Decrees[c.Decree].Slug
-	case sim.CmdResolveEvent:
-		return fmt.Sprintf("choice:%d", c.Choice)
-	case sim.CmdBuyUpgrade:
-		if content.Upgrades[c.Upgrade].Building {
-			return fmt.Sprintf("upgrade:%s:%s:%d", content.Upgrades[c.Upgrade].Slug, c.District.Slug(), c.Building)
-		}
-		return "upgrade:" + content.Upgrades[c.Upgrade].Slug
-	case sim.CmdAdvance:
-		return fmt.Sprintf("advance:%d", c.Room)
-	case sim.CmdAct:
-		return fmt.Sprintf("act:%s:%d", c.Action, c.Target)
-	}
-	return string(c.Kind) // end-day, stay-home, go-home, send-party
-}
+// actionID names the UI action for a command.
+func actionID(c sim.Command) string { return model.ActionID(c) }
 
 // times says how often: "once", "twice", "5 times".
 func times(n int) string {
