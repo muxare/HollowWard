@@ -265,3 +265,31 @@ The six questions at the end of `UI_DESIGN.md` were answered "go": all six defau
 **D105. The inspector keeps its scroll position** when it is rebuilt showing the same subject, so choosing a steward's need at the bottom of the panel does not throw the player back to the top.
 
 **D106. The spike is deleted,** as D78 said it would be: `make smoke-mouse` now clicks and drags on the real screens.
+
+## U3 to U6: dusk, night, dawn and the rest (2026-11-26)
+
+**D107. Every screen is now drawn from a view model.** The ten old screens, `view.go` and the "rebuild everything" path are gone. `App.render` builds view models for the current screen and hands each to its region; D85's comparison with a fresh build therefore covers every region of every screen, at every step of every smoke test.
+
+**D108. Dusk shows the village smaller, in a dusk palette, with the party picker under it.** The picker needs the room: twenty cards, five across, each with what sending that citizen costs tomorrow, from `sim.FightCost`. The district that turned darkens into a hollow with the one 250 ms tween; the Dreamer's line sits over the Lid in the display face; the rise is listed in labelled parts beside the map and again in the inspector.
+
+**D109. "Send nobody" is two presses when a hollow is open.** The first (`ask:stay-home`) changes nothing: the action bar then states the cost, "+15.0 Dreamer at every dusk until cleared, for each of N open hollows", and offers "Yes: nobody goes" (`stay-home`) and "Back". On a quiet night the bar's one button is "Let the night pass" and asks nothing.
+
+**D110. On the hollow map a click on a lit room goes there; a click on any other room looks at it.** Rooms are placed by depth, one column per depth, so the way in is on the left and the heart on the right. Each kind has its own shape as well as its own icon and colour: square, diamond, disc, and a spiked star twice the size for the heart. Cleared rooms are dimmed and ticked.
+
+**D111. Acting in a fight is an action, then a target.** Strike and most abilities are armed first (`arm:attack`, `arm:ability`, a view choice) and then sent by clicking a target, which carries `act:<action>:<target>` only while something is armed. Brace and Heave have no target and act at once. A resting ability's button is refused with the rule's own reason: the model asks the rules by offering the ability at a target they would otherwise accept. With something armed, every target says what would happen, from `sim.PreviewAct`; it is exact, since a citizen's blow has no dice.
+
+**D112. Intents are the largest thing on an enemy.** Two lines above its body: when, an icon for the class of move, the move's own name and its target. The four classes (strike, guard, buff, special) are a grouping in `game/model`, with a test that every move has one; the label is always the sim's own name for the move.
+
+**D113. The dawn report is six sections built from event kinds.** `model.NewReport` switches on `Event.Kind` and reads the event's fields; it never looks at an event's text. The Dreamer's rise in parts is the logged total, less the turning's share by the sim's own `TurnRise`, which leaves what the open hollows added. The path is the rooms entered, in order, each with its cause.
+
+**D114. The Ledger shows all 42 slots.** Four tabs: nine enemies by family, fifteen hazards by district, eighteen hearts as six districts by three grievances, and the notes. A slot not yet filled is a silhouette with "?" and the name of what belongs there.
+
+**D115. Hints are docked, and point.** The first tenure's hint for a screen sits above the action bar at the foot of the inspector, where it covers nothing on the stage, and draws a line to the element it explains. The first placement, beside the element itself, covered the Watch: the mouse smoke test caught it by refusing to click through. Autoplay dismisses each hint before playing on, as a player would.
+
+**D116. A key presses an action; it does nothing of its own.** An action names its key, its tooltip shows it, and drawing it binds it for as long as its region stands. E ends the day; 1 to 3 arm a steward, or pick an action in a fight; Tab and Shift-Tab cycle districts; Esc closes the drawer or the Ledger, or lets go of whatever is armed; L opens the Ledger; Space presses the primary action, or sends the armed action at the keyboard's target, which the arrow keys move. The smoke tests strike Tab, E and Space as synthetic key events.
+
+**D117. Late-tenure pictures come from seeded tenures, not edited states.** `make shots` plays scripted wardens forward in the sim until each state turns up, then loads it as it would a save: three open hollows at dusk, the fullest boss fight, the fullest fight of any kind, and a city with its dead, its scarred and two districts turned. The brief's "four-enemy fight with a boss" cannot exist under the rules: a boss has at most two escorts. Nor did any of three wardens over 120 seeds meet more than three enemies in a room, so that is what was photographed. The fight screen lays enemies out two by two and has room for four.
+
+**D118. The colour-blind pass.** The late city and a fight were put through deuteranopia and protanopia simulations (Machado et al., 2009) and looked at. One thing leaned on colour and was fixed: a need bar below the line that breeds enemies was told from one above it mainly by red against orange, so every need bar on the map now has a tick at that line. Everything else already had a second signal: Neglect has its number, hatching and a doubled outline from 40; a district about to turn has a banner in words; a hollow has hatching, cracks and "TURNED"; buildings have a crack and a hazard badge, or a lit window and a safe-room badge; residents have a "z", a notch or a cross; need lines have their own icons; rooms and intents have their own shapes; the current step of the loop and the acting citizen have a marker.
+
+**D119. `make shots` takes four sizes:** 1280×720, 1600×900, 1920×1080 and 1440×900.

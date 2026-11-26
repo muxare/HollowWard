@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"time"
 
-	"graphics.gd/classdb/Button"
 	"graphics.gd/classdb/ColorRect"
 	"graphics.gd/classdb/Control"
 	"graphics.gd/classdb/FileAccess"
@@ -37,25 +36,32 @@ type App struct {
 	recent  []sim.Event   // what the last command caused
 	message string        // why the last command was refused
 
-	regions  map[string]*region
-	hits     map[string][]*hit // every action on screen, by id
-	pressed  map[string]int    // how often each action has run
-	building string            // the region being built, so its actions are filed under it
-	dry      bool              // building a throwaway copy: register nothing
-	shell    Control.Instance  // top bar, stage, inspector and action bar
-	toasts   Control.Instance
-	lastHit  *hit        // the control last pressed, to hang a toast on
-	cityWas  *model.City // the city as last drawn, to show what a command changed
-	scrolls  map[string]scrollRef
-	scrollAt map[string]int     // where each scroll area stood, by what it shows
-	rescroll map[string]int     // scroll positions to restore once the new nodes are laid out
-	was      map[string]float64 // where animated values stood, so a rebuilt region can tween from there
-	duskAt   int                // Ledger entries when the last dusk fell, for the badge
-	tick     int
-	screen   string // the screen now showing, for autoplay and tests
-	dirty    bool
-	frames   int
-	auto     *autoplay
+	regions    map[string]*region
+	hits       map[string][]*hit // every action on screen, by id
+	pressed    map[string]int    // how often each action has run
+	building   string            // the region being built, so its actions are filed under it
+	dry        bool              // building a throwaway copy: register nothing
+	shell      Control.Instance  // top bar, stage, inspector and action bar
+	toasts     Control.Instance
+	lastHit    *hit                 // the control last pressed, to hang a toast on
+	cityWas    *model.City          // the city as last drawn, to show what a command changed
+	anchors    map[string]anchorRef // controls a hint can point at, by name
+	keys       map[string]keyRef    // which action each shortcut key presses now
+	aimID      string               // in a fight: the action Space sends
+	hintBox    Control.Instance
+	hintLine   *Canvas
+	hintAnchor string
+	hintFrom   Vector2.XY
+	hintTo     Vector2.XY
+	scrolls    map[string]scrollRef
+	scrollAt   map[string]int     // where each scroll area stood, by what it shows
+	rescroll   map[string]int     // scroll positions to restore once the new nodes are laid out
+	was        map[string]float64 // where animated values stood, so a rebuilt region can tween from there
+	duskAt     int                // Ledger entries when the last dusk fell, for the badge
+	screen     string             // the screen now showing, for autoplay and tests
+	dirty      bool
+	frames     int
+	auto       *autoplay
 }
 
 // region is one part of the screen. It is rebuilt, whole, when its view model
@@ -89,6 +95,7 @@ func (a *App) Ready() {
 	a.AsControl().SetTheme(newTheme())
 	a.regions, a.hits, a.pressed, a.was = map[string]*region{}, map[string][]*hit{}, map[string]int{}, map[string]float64{}
 	a.scrolls, a.scrollAt, a.rescroll = map[string]scrollRef{}, map[string]int{}, map[string]int{}
+	a.anchors, a.keys = map[string]anchorRef{}, map[string]keyRef{}
 	a.ch = model.NewChoices()
 
 	back := ColorRect.New()
@@ -128,10 +135,11 @@ func (a *App) Ready() {
 	}
 	drawer := layer("drawer", false)
 	page := layer("page", true)
+	hint := layer("hint", false)
 	a.toasts = Control.New()
 	a.toasts.SetAnchorsAndOffsetsPreset(Control.PresetFullRect)
 	a.toasts.SetMouseFilter(Control.MouseFilterIgnore)
-	add(a, back, shell, drawer, page, a.toasts)
+	add(a, back, shell, drawer, page, hint, a.toasts)
 
 	a.loadLedger()
 	if a.opts.autoplay {
@@ -156,6 +164,7 @@ func (a *App) Process(delta Float.X) {
 			a.verify()
 		}
 	}
+	a.placeHint()
 	if a.opts.screenshot != "" && a.frames == 12 {
 		code := 0
 		if err := a.snap(a.opts.screenshot); err != nil {
@@ -194,7 +203,7 @@ func (a *App) send(c sim.Command) bool {
 	}
 	events, err := a.game.Do(c)
 	if err != nil {
-		a.message = capital(err.Error()) + "."
+		a.message = model.Capital(err.Error()) + "."
 		return false
 	}
 	a.recent = events
@@ -228,15 +237,6 @@ func (a *App) newTenure() {
 	a.send(sim.NewTenure(seed))
 }
 
-// offers reports whether the rules would accept a command now, and why not.
-func (a *App) offers(c sim.Command) (bool, string) {
-	if a.game == nil {
-		return false, "No tenure."
-	}
-	act := model.Offer(&a.game.State, "", "", c)
-	return act.Enabled, act.Reason
-}
-
 // --- Actions ---
 
 // register files an action under its id, with the control that carries it.
@@ -246,6 +246,9 @@ func (a *App) register(act model.Action, ctl Control.Instance, fn func()) *hit {
 	h := &hit{act: act, ctl: ctl, fn: fn, region: a.building}
 	if !a.dry {
 		a.hits[act.ID] = append(a.hits[act.ID], h)
+		if act.Key != "" {
+			a.bindKey(act.Key, act.ID)
+		}
 	}
 	return h
 }
@@ -276,6 +279,13 @@ func (a *App) find(id string) *hit {
 func (a *App) press(id string) bool {
 	h := a.find(id)
 	if h == nil {
+		// Two view choices have no control of their own: they belong to keys.
+		if id == "disarm" || id == "aim:+1" || id == "aim:-1" {
+			if next, ok := a.ch.Press(id, a.state()); ok {
+				a.ch, a.dirty = next, true
+				return true
+			}
+		}
 		return false
 	}
 	a.lastHit = h
@@ -309,33 +319,6 @@ func (a *App) state() *sim.State {
 		return nil
 	}
 	return &a.game.State
-}
-
-// button is an old screen's button: an id, a label and a function.
-func (a *App) button(id, label, hint string, enabled bool, fn func()) Button.Instance {
-	b := rawButton(label, enabled)
-	if hint != "" {
-		tip(b, hint)
-	}
-	a.register(model.Action{ID: id, Label: label, Hint: hint, Reason: hint, Enabled: enabled}, b.AsControl(), fn)
-	if enabled && !a.dry {
-		b.AsBaseButton().OnPressed(func() { a.press(id) })
-	}
-	return b
-}
-
-// command is an old screen's button that sends a command. It is enabled only
-// if the rules accept the command now; otherwise its hover text says why not.
-func (a *App) command(label, hint string, c sim.Command) Button.Instance {
-	ok, why := a.offers(c)
-	if !ok {
-		hint = why
-	}
-	return a.button(actionID(c), label, hint, ok, func() {
-		if !a.send(c) {
-			a.toast(a.message, Control.Nil)
-		}
-	})
 }
 
 // --- Regions ---
@@ -382,14 +365,20 @@ type scrollRef struct {
 	region string
 }
 
-// showOld puts an old screen in a region. It is rebuilt on every change.
-func (a *App) showOld(name string, build func() node) {
-	a.tick++
-	a.show(name, a.tick, build)
-	a.regions[name].legacy = true
-}
-
 func (a *App) clear(r *region) {
+	for name, ref := range a.anchors {
+		if ref.region == r.name {
+			delete(a.anchors, name)
+		}
+	}
+	for key, ref := range a.keys {
+		if ref.region == r.name {
+			delete(a.keys, key)
+		}
+	}
+	if r.name == "hint" {
+		a.hintBox, a.hintLine = Control.Nil, nil
+	}
 	// Note where this region's scroll areas stand before their nodes go.
 	for key, ref := range a.scrolls {
 		if ref.region == r.name {
@@ -417,55 +406,82 @@ func (a *App) clear(r *region) {
 	r.vm, r.build, r.shown = nil, nil, false
 }
 
-// render shows the current screen, region by region.
+// render shows the current screen, region by region. Every region is drawn
+// from a view model built here from the game, the Ledger and the choices.
 func (a *App) render() {
-	a.screen = a.screenName()
-	inShell := false
-	switch a.screen {
-	case "title", "letter", "ledger", "summary", "swatch":
-		var build func() node
-		switch a.screen {
-		case "swatch":
-			build = a.swatchScreen
-		case "title":
-			build = a.titleScreen
-		case "letter":
-			build = a.letterScreen
-		case "ledger":
-			build = a.ledgerScreen
-		default:
-			build = a.summaryScreen
-		}
-		a.showOld("page", func() node { return margin(sp3, build()) })
-		for _, name := range []string{"top", "stage", "inspector", "bar", "drawer"} {
+	a.screen, a.aimID = a.screenName(), ""
+	hide := func(names ...string) {
+		for _, name := range names {
 			a.show(name, nil, nil)
 		}
-	default:
-		inShell = true
-		a.show("page", nil, nil)
-		top := model.NewTopBar(a.game, a.ch)
-		a.show("top", top, func() node { return a.drawTop(top) })
-		if a.screen == "city" || a.screen == "workshop" {
-			a.renderCity()
-		} else {
-			var build func() node
-			switch a.screen {
-			case "dusk":
-				build = a.duskScreen
-			case "map":
-				build = a.mapScreen
-			case "combat":
-				build = a.combatScreen
-			default:
-				build = a.reportScreen
-			}
-			a.showOld("stage", func() node { return margin(sp3, build()) })
-			for _, name := range []string{"inspector", "bar", "drawer"} {
-				a.show(name, nil, nil)
-			}
-		}
 	}
-	a.shell.AsCanvasItem().SetVisible(inShell)
+	page := func(vm any, build func() node) {
+		a.show("page", vm, build)
+		hide("top", "stage", "inspector", "bar", "drawer", "hint")
+		a.shell.AsCanvasItem().SetVisible(false)
+	}
+	switch a.screen {
+	case "swatch":
+		page("swatch", a.swatchScreen)
+		return
+	case "title":
+		vm := model.NewTitle(&a.ledger, a.hasSave(), a.message)
+		page(vm, func() node { return a.drawTitle(vm) })
+		return
+	case "letter":
+		vm := model.NewLetter()
+		page(vm, func() node { return a.drawLetter(vm) })
+		return
+	case "ledger":
+		vm := model.NewCodex(&a.ledger, a.ch)
+		page(vm, func() node { return a.drawCodex(vm) })
+		return
+	case "summary":
+		vm := model.NewSummary(a.game)
+		page(vm, func() node { return a.drawSummary(vm) })
+		return
+	}
+	a.shell.AsCanvasItem().SetVisible(true)
+	hide("page")
+	top := model.NewTopBar(a.game, a.ch)
+	a.show("top", top, func() node { return a.drawTop(top) })
+	var in model.Inspector
+	var bar model.ActionBar
+	switch a.screen {
+	case "city", "workshop":
+		a.renderCity()
+	case "dusk":
+		vm := model.NewDusk(a.game, &a.ledger, a.ch)
+		a.show("stage", vm, func() node { return a.drawDusk(vm) })
+		in, bar = model.NewDuskInspector(vm), model.NewDuskBar(a.game, a.ch, vm)
+	case "map":
+		vm := model.NewHollowMap(a.game)
+		a.show("stage", vm, func() node { return a.drawMap(vm) })
+		in, bar = model.NewMapInspector(a.game, a.ch, a.recent), model.NewMapBar(a.game)
+	case "combat":
+		vm := model.NewCombat(a.game, a.ch, a.recent)
+		a.aimID = vm.AimID
+		a.show("stage", vm, func() node { return a.drawCombat(vm) })
+		in, bar = model.NewCombatInspector(vm, a.ch), model.NewCombatBar(vm)
+	default:
+		vm := model.NewReport(a.game, &a.ledger, a.report, a.duskAt)
+		a.show("stage", vm, func() node { return a.drawReport(vm) })
+		in, bar = model.NewReportInspector(vm, &a.game.State), model.NewReportBar()
+	}
+	if a.screen != "city" && a.screen != "workshop" {
+		a.show("inspector", in, func() node { return a.drawInspector(in) })
+		a.show("bar", bar, func() node { return a.drawBar(bar) })
+		hide("drawer")
+	}
+	key := a.screen
+	if key == "workshop" {
+		key = "city"
+	}
+	if h := model.NewHint(key, &a.ledger, a.ch); h != nil && a.screen != "workshop" {
+		a.show("hint", *h, func() node { return a.drawHint(*h) })
+	} else {
+		hide("hint")
+	}
 }
 
 // renderCity shows the day: the village on the stage, the inspector, the
@@ -514,17 +530,6 @@ func (a *App) screenName() string {
 		return "map"
 	}
 	return "summary"
-}
-
-// firstTenure reports whether no warden has finished a tenure yet: hints show.
-func (a *App) firstTenure() bool { return a.ledger.Tenures == 0 }
-
-// hint is a line of guidance shown during the first tenure only.
-func (a *App) hint(s string) node {
-	if !a.firstTenure() {
-		return gap(0, 0)
-	}
-	return text("Hint: "+s, 13, colGold)
 }
 
 // --- Files in user:// ---

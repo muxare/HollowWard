@@ -88,11 +88,13 @@ func (a *App) pip(p model.Pip) node {
 	default:
 		place(icon("dot", 10, colStone), 1, 1)
 	}
-	if p.Past && p.Cleared {
+	if p.Broke {
+		place(icon("dead", 9, colBlood), 1.5, 13)
+	} else if p.Past && p.Cleared {
 		place(icon("tick", 9, colGood), 1.5, 13)
 	} else if p.Past && p.Open > 0 {
 		place(icon("room-heart", 8, colDream), 2, 13)
 	}
-	describe(box, fmt.Sprintf("pip %d past=%v current=%v turned=%d cleared=%v open=%d", p.Night, p.Past, p.Current, p.Turned, p.Cleared, p.Open))
+	describe(box, fmt.Sprintf("pip %d past=%v current=%v turned=%d cleared=%v open=%d broke=%v", p.Night, p.Past, p.Current, p.Turned, p.Cleared, p.Open, p.Broke))
 	return box
 }

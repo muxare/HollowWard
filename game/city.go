@@ -224,6 +224,7 @@ func (a *App) drawCity(vm model.City) node {
 	}
 	box := sized(framed(border, tonight), 264, 112)
 	describe(box, "tonight "+f.Text)
+	a.anchor("tonight", box.AsControl())
 	place(design, box.AsControl(), 688, bandY+34)
 
 	return fit(mapW, mapH, design)
@@ -343,6 +344,9 @@ func (a *App) drawDistrict(d model.DistrictView, lens model.Lens, w, h float64) 
 				p.glyph(needIcon(need.Need), x, 24, 10, nc)
 				p.rect(x+13, 27, 28, 5, colBack)
 				p.rect(x+13, 27, 28*float64(need.Value)/100, 5, levelCol(need.Level))
+				// A tick at the line below which a need breeds its family: where
+				// the bar ends against it says so without colour.
+				p.line(x+13+28*float64(content.T.EnemyNeedBelow)/100, 25, x+13+28*float64(content.T.EnemyNeedBelow)/100, 34, alpha(colText, 0.8), 1)
 				if need.Breeds {
 					p.frame(x+13, 27, 28, 5, colBlood, 1)
 				}

@@ -27,6 +27,7 @@ type Pip struct {
 	Cleared bool               // a heart was cleared that night
 	Open    int                // hollows still open when that night ended
 	Dreamer int                // the meter after that dusk, in tenths
+	Broke   bool               // the lid broke at this dusk
 	Tip     string
 }
 
@@ -74,6 +75,11 @@ func Track(log []sim.Event, s *sim.State) []Pip {
 		case sim.EvNightEnded:
 			p := at(e.Day)
 			p.Past, p.Open = true, len(open)
+		case sim.EvTenureEnded:
+			if sim.Outcome(e.ID) == sim.LostLid {
+				p := at(e.Day)
+				p.Past, p.Broke, p.Open = true, true, len(open)
+			}
 		}
 	}
 	for i := range pips {
@@ -91,6 +97,9 @@ func Track(log []sim.Event, s *sim.State) []Pip {
 			}
 			if p.Open > 0 {
 				p.Tip += fmt.Sprintf(" %s left open.", count(p.Open, "hollow", "hollows"))
+			}
+			if p.Broke {
+				p.Tip += " The lid broke."
 			}
 			p.Tip += fmt.Sprintf(" The Dreamer stood at %s.", Tenths(p.Dreamer))
 		case p.Current:

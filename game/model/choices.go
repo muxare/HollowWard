@@ -50,6 +50,7 @@ type Choices struct {
 	Party     []int              // citizens picked at dusk, in order
 	AskStay   bool               // "Send nobody" is waiting to be confirmed
 	Act       sim.ActionKind     // the combat action waiting for a target
+	Aim       int                // which target the keyboard is on
 	Tab       string             // the Ledger's tab
 	Badge     int                // Ledger entries added by the last night
 	Dismissed map[string]bool    // hints the player has closed
@@ -162,6 +163,13 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 		} else {
 			n.Act = k
 		}
+		n.Aim = 0
+	case "aim": // aim:+1, aim:-1: move the keyboard's target
+		if arg == "-1" {
+			n.Aim--
+		} else {
+			n.Aim++
+		}
 	case "dismiss-hint":
 		n.Dismissed[arg] = true
 	default:
@@ -174,7 +182,7 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 // that no longer makes sense is dropped.
 func (c Choices) After(s *sim.State, events []sim.Event) Choices {
 	n := c.clone()
-	n.Armed, n.AskStay, n.Act = -1, false, ""
+	n.Armed, n.AskStay, n.Act, n.Aim = -1, false, "", 0
 	for _, e := range events {
 		switch e.Kind {
 		case sim.EvTurned:

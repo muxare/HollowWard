@@ -1,7 +1,6 @@
 package game
 
 import (
-	"graphics.gd/classdb/Button"
 	"graphics.gd/classdb/ColorRect"
 	"graphics.gd/classdb/Control"
 	"graphics.gd/classdb/Font"
@@ -11,9 +10,6 @@ import (
 	"graphics.gd/classdb/MarginContainer"
 	"graphics.gd/classdb/Node"
 	"graphics.gd/classdb/PanelContainer"
-	"graphics.gd/classdb/Polygon2D"
-	"graphics.gd/classdb/ProgressBar"
-	"graphics.gd/classdb/ScrollContainer"
 	"graphics.gd/classdb/StyleBoxFlat"
 	"graphics.gd/classdb/TextServer"
 	"graphics.gd/classdb/Theme"
@@ -133,14 +129,6 @@ func margin(px int, kid node) MarginContainer.Instance {
 	return m
 }
 
-func scroll(w, h int, kid node) ScrollContainer.Instance {
-	s := ScrollContainer.New()
-	s.SetHorizontalScrollMode(ScrollContainer.ScrollModeDisabled)
-	s.AsControl().SetCustomMinimumSize(Vector2.New(w, h))
-	add(s, kid)
-	return s
-}
-
 func sized[T interface{ AsControl() Control.Instance }](c T, w, h int) T {
 	c.AsControl().SetCustomMinimumSize(Vector2.New(w, h))
 	return c
@@ -159,30 +147,6 @@ func gap(w, h int) Control.Instance {
 
 func spacer() Control.Instance { return grow(gap(0, 0)) }
 
-// meter is a bar from 0 to max, in a colour.
-func meter(value, top int, col Color.RGBA, w, h int) ProgressBar.Instance {
-	p := ProgressBar.New()
-	p.SetShowPercentage(false)
-	p.AsRange().SetMaxValue(Float.X(max(top, 1)))
-	p.AsRange().SetValue(Float.X(min(max(value, 0), top)))
-	p.AsControl().SetCustomMinimumSize(Vector2.New(w, h))
-	p.AsControl().AddThemeStyleboxOverride("fill", flat(col, col, 0, 0).AsStyleBox())
-	p.AsControl().SetMouseFilter(Control.MouseFilterPass)
-	return p
-}
-
-// shape is a Polygon2D inside a control of its own size, so containers can
-// lay it out. Points are in a w by h box.
-func shape(w, h int, col Color.RGBA, pts ...Vector2.XY) Control.Instance {
-	c := gap(w, h)
-	c.SetMouseFilter(Control.MouseFilterIgnore)
-	p := Polygon2D.New()
-	p.SetPolygon(pts)
-	p.SetColor(col)
-	add(c, p)
-	return c
-}
-
 func rect(w, h int, col Color.RGBA) ColorRect.Instance {
 	r := ColorRect.New()
 	r.SetColor(col)
@@ -192,14 +156,6 @@ func rect(w, h int, col Color.RGBA) ColorRect.Instance {
 }
 
 func pt(x, y float64) Vector2.XY { return Vector2.XY{X: Float.X(x), Y: Float.X(y)} }
-
-// rawButton is a button with no behaviour yet; App.button wires it.
-func rawButton(label string, enabled bool) Button.Instance {
-	b := Button.New()
-	b.SetText(label)
-	b.AsBaseButton().SetDisabled(!enabled)
-	return b
-}
 
 // describe notes on a node what it shows, in words. The check that compares a
 // live region with a fresh build reads these.

@@ -45,14 +45,16 @@ smoke-mouse:
 	$(GD) run --headless -- --autoplay-mouse
 
 ## shots: play the smoke script in a real window on a virtual display and save
-## a PNG of every screen (Linux, needs xvfb).
+## a PNG of every screen, then of four late-tenure states, at four window
+## sizes (Linux, needs xvfb). Look at them.
 SHOTS ?= /tmp/hollow-ward-shots
 shots:
 	mkdir -p $(SHOTS)
-	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run --resolution 1280x720 -- --autoplay --shots=$(SHOTS)
-	mkdir -p $(SHOTS)/1920 $(SHOTS)/1440
-	xvfb-run -a -s "-screen 0 1920x1080x24" $(GD) run --resolution 1920x1080 -- --autoplay --shots=$(SHOTS)/1920
-	xvfb-run -a -s "-screen 0 1440x900x24" $(GD) run --resolution 1440x900 -- --autoplay --shots=$(SHOTS)/1440
+	@for size in 1280x720 1600x900 1920x1080 1440x900; do \
+		mkdir -p $(SHOTS)/$$size; \
+		xvfb-run -a -s "-screen 0 $${size}x24" $(GD) run --resolution $$size -- --autoplay --shots=$(SHOTS)/$$size 2>&1 | grep -E "^(autoplay|verify):|FAIL"; \
+		test $${PIPESTATUS[0]} -eq 0 || exit 1; \
+	done
 
 ## swatch: a picture of the design system: every colour, icon and widget.
 swatch:

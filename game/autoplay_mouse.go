@@ -5,6 +5,7 @@ import (
 
 	"graphics.gd/classdb/Control"
 	"graphics.gd/classdb/Input"
+	"graphics.gd/classdb/InputEventKey"
 	"graphics.gd/classdb/InputEventMouseButton"
 	"graphics.gd/classdb/InputEventMouseMotion"
 	"graphics.gd/classdb/Node"
@@ -30,6 +31,7 @@ type click struct {
 	stage  int
 	to     *hit       // for a drag: where to drop
 	at     Vector2.XY // where the button went down
+	key    Input.Key  // a press by keyboard instead: the key to strike
 }
 
 // toWindow maps a point on the canvas to window coordinates, which is what
@@ -102,6 +104,10 @@ func (p *autoplay) onTarget(want Control.Instance) (bool, string) {
 // runClick advances the click in progress by one frame.
 func (p *autoplay) runClick() {
 	a, j := p.app, p.job
+	if j.key != 0 {
+		p.runKey()
+		return
+	}
 	if j.stage >= 3 && a.pressed[j.id] > j.before {
 		// The press has happened; its control may already be gone. If it acted
 		// on button-down, let the button go.
@@ -174,7 +180,39 @@ func (p *autoplay) endClick() {
 
 func (p *autoplay) byMouse() string {
 	if !p.app.opts.mouse {
-		return ""
+		return fmt.Sprintf(", %d keys", p.keys)
 	}
-	return fmt.Sprintf(", %d clicks and %d drags by mouse", p.clicks-p.drags, p.drags)
+	return fmt.Sprintf(", %d clicks and %d drags by mouse, %d keys", p.clicks-p.drags, p.drags, p.keys)
+}
+
+// pressKey presses an action by striking its shortcut key: a synthetic key
+// event through Input.ParseInputEvent, as a keyboard's would be. It fails if
+// the key does not press that action.
+func (p *autoplay) pressKey(key Input.Key, id string) bool {
+	a := p.app
+	if h := a.find(id); h == nil || !h.act.Enabled {
+		p.fail("the key for %q has nothing enabled to press", id)
+		return false
+	}
+	p.job = &click{id: id, key: key, before: a.pressed[id]}
+	return true
+}
+
+func (p *autoplay) runKey() {
+	a, j := p.app, p.job
+	j.stage++
+	switch j.stage {
+	case 1, 2:
+		ev := InputEventKey.New()
+		ev.SetKeycode(j.key).SetPressed(j.stage == 1)
+		Input.ParseInputEvent(ev.AsInputEvent())
+	default:
+		if a.pressed[j.id] != j.before+1 {
+			p.fail("the shortcut key for %q did not press it", j.id)
+			return
+		}
+		p.job, p.wait = nil, 2
+		p.keys++
+		a.dirty = true
+	}
 }

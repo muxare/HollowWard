@@ -120,7 +120,7 @@ func (a *App) drawBar(bar model.ActionBar) node {
 		if bar.Warn {
 			col = colWarn
 		}
-		note := para(bar.Forecast, fsSmall, col, 250)
+		note := para(bar.Forecast, fsSmall, col, 330)
 		note.SetHorizontalAlignment(2)
 		add(out, note)
 	}
@@ -129,6 +129,7 @@ func (a *App) drawBar(bar model.ActionBar) node {
 	}
 	if bar.Primary.ID != "" {
 		add(out, a.btn(bar.Primary, btnStyle{primary: true, size: fsLead, minW: 150}))
+		a.bindKey("Space", bar.Primary.ID)
 	}
 	return out
 }

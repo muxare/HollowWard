@@ -2,7 +2,7 @@
 
 The plan for rebuilding the presentation layer on branch `ui`. It follows `UI_BUILD_PROMPT.md`; where the two disagree, the prompt wins. Nothing here changes a rule: `internal/sim` gains read-only queries, `internal/content` is untouched, and `make balance` must keep printing what it prints on `main`.
 
-Status: U0 is done. The four engine spikes pass. Work stops here until the go-ahead. The questions at the end each have a default; say nothing and I take the defaults.
+Status: built, U1 to U6. This file is the plan as it stood at U0. Where the build differs, `DECISIONS.md` D84 to D119 say how, and `PROGRESS.md` says what is done and what a first playtest should look for.
 
 ## 1. What the spikes proved
 
