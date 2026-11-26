@@ -6,7 +6,7 @@ GO   ?= go
 GD   ?= $(GO) tool gd
 GOLANGCI ?= golangci-lint
 
-.PHONY: check vet lint test fuzz smoke smoke-full shots balance run editor build build-linux build-macos build-windows clean
+.PHONY: check vet lint test fuzz smoke smoke-full shots spikes spikes-window balance balance-same run editor build build-linux build-macos build-windows clean
 
 ## check: vet, lint and race tests. Must pass before every commit.
 check: vet lint test
@@ -39,9 +39,26 @@ shots:
 	mkdir -p $(SHOTS)
 	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run -- --autoplay --shots=$(SHOTS)
 
+## spikes: the UI rebuild's engine spike (game/spike.go), headless: a tween,
+## a synthetic mouse click that lands by hit-testing, and drag and drop.
+spikes:
+	$(GD) run --headless -- --spike
+
+## spikes-window: the same in a real window at two sizes, where it also reads
+## back a pixel drawn by a Go-defined control (Linux, needs xvfb).
+spikes-window:
+	mkdir -p $(SHOTS)
+	xvfb-run -a -s "-screen 0 1280x720x24" $(GD) run --resolution 1280x720 -- --spike --screenshot=$(SHOTS)/spike-1280x720.png
+	xvfb-run -a -s "-screen 0 1920x1080x24" $(GD) run --resolution 1920x1080 -- --spike --screenshot=$(SHOTS)/spike-1920x1080.png
+
 ## balance: 1,000 tenures per scripted policy. Fails unless the targets are met.
 balance:
 	$(GO) run ./cmd/balance -n 1000 -check
+
+## balance-same: the UI work must not change a rule. This fails unless
+## `make balance` prints exactly what it printed on main before that work began.
+balance-same:
+	$(GO) run ./cmd/balance -n 1000 -check | diff - cmd/balance/testdata/balance-main.txt
 
 ## run: play in a window.  editor: open the Godot editor on graphics/.
 run:

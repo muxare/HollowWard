@@ -197,3 +197,19 @@ The spec's own numbers for the Dreamer are unchanged: Neglect over ten per turni
 **D74. A second smoke test plays a whole tenure through the UI.** `make smoke-full` has the careful warden play to the end of a tenure by pressing the UI's buttons, walking to whichever screen offers each command: the right district panel, the upgrades screen, the right hollow, the right citizens. It passed on nine seeds (three wins, six losses). It is the nearest thing to a playtest the sandbox allows.
 
 **D75. `graphics/graphics.gen.go` is ignored by git.** `gd build` writes it into its own folder: a generated Go file that lists the Godot project's resources and imports graphics.gd. Nothing imports it, the build regenerates it, and it would be a second package importing graphics.gd. `game/` remains the only hand-written one.
+
+## U0: the UI rebuild's plan and spike (2026-11-26)
+
+The UI rebuild follows `UI_BUILD_PROMPT.md` on branch `ui`. Its plan is `UI_DESIGN.md`. What that file proposes becomes a decision here when it is built.
+
+**D78. The spike is one scene that checks itself.** `game/spike.go`, behind `--spike`, proves custom drawing, a tween, drag and drop and a synthetic mouse click, and exits 0 only if all four pass. `make spikes` runs it headless; `make spikes-window` runs it in a window at 1280×720 and 1920×1080 and also reads a drawn pixel back. It stays in the tree until the mouse smoke test covers the same ground on the real screens, and is deleted then.
+
+**D79. What synthetic mouse input needs.** Events go through `Input.ParseInputEvent`, as the prompt asks. Three things had to be right. Positions are in window coordinates, so a canvas point goes through the viewport's final transform first; without that, clicks miss at any window size but 1280×720. A drag starts from distance moved, which the engine reads from each motion event's `relative`; motion events that carry positions alone never start one. And `Viewport.GuiGetHoveredControl` is the engine's own hit test: it names the control under the mouse, or `Control.Nil` over empty space, which is how a test can tell a click on nothing from a click on the wrong thing. One event is sent per frame.
+
+**D80. Under autoplay and headless a tween is stepped to its end at once.** `Tween.CustomStep` with a step longer than the tween finishes it in the same frame. The tween helper built in U1 will do this, so motion never changes what a smoke test sees.
+
+**D81. `make balance-same` is the proof that no rule changed.** `cmd/balance/testdata/balance-main.txt` is what `make balance` printed on `main` at `db07718`, before any UI work. The output is deterministic (two runs are byte-identical). `make balance-same` diffs a fresh run against it and fails on any difference.
+
+**D82. The toolchain was assembled the same way as in D10.** This sandbox also reaches GitHub but not `proxy.golang.org` or `go.dev`. Go 1.27.4 was built from the `go1.27.4` tag; Godot 4.7.2 and golangci-lint 2.15.0 came from their GitHub releases and matched the published checksums; the 26 modules were cloned from GitHub at the pinned versions and served from a local file proxy. `go mod verify` passes against the repository's own `go.sum`. Nothing of this is in the repository.
+
+**D83. Still no GDScript.** Nothing in the spike needed it.

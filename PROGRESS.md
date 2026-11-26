@@ -86,6 +86,14 @@ Balance with the starting values (not yet tuned):
 
 1,000 tenures each, seeds 1 to 1,000. Three other seed ranges gave 37.6 to 41.9% for `repair-worst`.
 
+**U0: the UI rebuild's plan and engine spike** (2026-11-26, branch `ui`)
+
+- `UI_DESIGN.md`: a wireframe of every screen at 1280×720, the city map's district positions, the view models, the four read-only sim queries with signatures, the action ids, the rule that keeps a persistent screen equal to a fresh build, and the test plan.
+- `game/spike.go` proves the four things the new UI needs from graphics.gd: custom drawing, a tween, drag and drop, and a synthetic mouse click that lands by the engine's own hit test. `make spikes` passes headless; `make spikes-window` passes at 1280×720 and 1920×1080.
+- `make balance-same` diffs the balance output against what `main` printed. It passes.
+- No rule, no content value and no screen has changed yet. `make check`, `make balance`, `make smoke` and `make smoke-full` pass as before.
+- Waiting for the go-ahead. Six questions, each with a default, are at the end of `UI_DESIGN.md`.
+
 ## Definition of done
 
 | Requirement | State |
@@ -114,3 +122,4 @@ Balance with the starting values (not yet tuned):
 - The smoke tests press buttons by action id; they do not move a mouse (`DECISIONS.md`, D57). Nobody has clicked through the game by hand yet.
 - The UI is laid out for 1280 by 720 and has only been seen in screenshots from a software renderer. Later screens in a tenure (several open hollows, a fight with four enemies) were exercised by `make smoke-full` but not looked at.
 - `random` loses in about three nights, every time. It meets its target but is a weak floor.
+- The nine seeds that `make smoke-full` passed on in M6 were not written down. `make smoke-full` plays one seed, 20261126. See `UI_DESIGN.md`, question 2.
