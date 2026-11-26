@@ -131,8 +131,12 @@ func (a *App) btn(act model.Action, st btnStyle) node {
 	inner := margin(0, row)
 	inner.AsControl().AddThemeConstantOverride("margin_left", sp2)
 	inner.AsControl().AddThemeConstantOverride("margin_right", sp2)
-	inner.AsControl().AddThemeConstantOverride("margin_top", sp1)
-	inner.AsControl().AddThemeConstantOverride("margin_bottom", sp1)
+	pad := sp1
+	if size <= 11 {
+		pad = 1
+	}
+	inner.AsControl().AddThemeConstantOverride("margin_top", pad)
+	inner.AsControl().AddThemeConstantOverride("margin_bottom", pad)
 	quiet(inner)
 	box := panel(b, inner)
 	box.AsControl().AddThemeStyleboxOverride("panel", flat(Color.RGBA{}, Color.RGBA{}, 0, 0).AsStyleBox())

@@ -42,7 +42,7 @@ func (a *App) drawTop(vm model.TopBar) node {
 		add(label, text(fmt.Sprintf("tonight +%s", model.Tenths(vm.Ghost)), fsSmall, colText))
 	}
 	meter := a.bar(meterSpec{name: "dreamer", value: float64(vm.Dreamer), top: float64(vm.DreamerMax), ghost: float64(vm.Ghost),
-		col: colDream, w: 300, h: 14, ticks: 100, limit: true, expand: true})
+		col: colDream, w: 200, h: 14, ticks: 100, limit: true, expand: true})
 	meter.AsControl().SetMouseFilter(Control.MouseFilterPass)
 	dream := grow(vbox(sp1, label, meter))
 	tip(dream, vm.DreamerTip)
@@ -65,7 +65,7 @@ func (a *App) drawTop(vm model.TopBar) node {
 	if vm.Badge > 0 {
 		led.Label = fmt.Sprintf("Ledger +%d", vm.Badge)
 	}
-	return hbox(sp5, left, dream, stores, a.btn(led, btnStyle{icon: "ledger", iconCol: colGold}))
+	return hbox(sp4, left, dream, stores, a.btn(led, btnStyle{icon: "ledger", iconCol: colGold}))
 }
 
 // pip is one night on the tenure track: what happened is drawn as a shape,

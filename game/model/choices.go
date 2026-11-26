@@ -98,10 +98,15 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 		}
 		return c, false
 	case "steward":
-		if v := num(); v == c.Armed {
+		v := num()
+		if v == c.Armed {
 			n.Armed = -1
-		} else {
-			n.Armed = v
+			break
+		}
+		n.Armed = v
+		if s != nil && v >= 0 && v < len(s.Stewards) && s.Stewards[v].District.Valid() {
+			// A posted steward: open where it stands, so its orders can be changed.
+			n.Selected, n.Subject, n.Focus = s.Stewards[v].District, Subject{}, ""
 		}
 	case "disarm":
 		n.Armed, n.Act, n.AskStay = -1, "", false
@@ -162,7 +167,6 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 	default:
 		return c, false
 	}
-	_ = s
 	return n, true
 }
 

@@ -22,17 +22,9 @@ import (
 func Main() {
 	classdb.Register[App]()
 	classdb.Register[Canvas]()
-	classdb.Register[Spike]()
-	classdb.Register[spikeCanvas]()
-	classdb.Register[spikeToken]()
-	classdb.Register[spikeDrop]()
 	startup.LoadingScene()
 	opts := parseOptions(OS.GetCmdlineUserArgs())
-	if opts.spike {
-		SceneTree.Add(&Spike{opts: opts})
-	} else {
-		SceneTree.Add(&App{opts: opts})
-	}
+	SceneTree.Add(&App{opts: opts})
 	startup.Scene()
 }
 
@@ -43,7 +35,6 @@ type options struct {
 	fail       bool   // autoplay reports a failure (proves the exit code path)
 	full       bool   // autoplay plays a whole tenure through the buttons
 	mouse      bool   // autoplay presses by moving and clicking a synthetic mouse
-	spike      bool   // run the U0 engine spike instead of the game (spike.go)
 	swatch     bool   // show the design system on one page (swatch.go)
 	screenshot string // save the first screen to this PNG, then quit
 	shots      string // autoplay saves a PNG of each screen into this folder
@@ -64,8 +55,6 @@ func parseOptions(args []string) options {
 			o.autoplay, o.mouse = true, true
 		case arg == "--swatch":
 			o.swatch = true
-		case arg == "--spike":
-			o.spike = true
 		case strings.HasPrefix(arg, "--screenshot="):
 			o.screenshot = strings.TrimPrefix(arg, "--screenshot=")
 		case strings.HasPrefix(arg, "--shots="):

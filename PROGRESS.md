@@ -105,6 +105,15 @@ Balance with the starting values (not yet tuned):
 - Every smoke test now also checks, after every press, that each view-model region equals a fresh build.
 - `make smoke-full` plays nine seeds: two wins, seven losses.
 
+**U2: the village** (2026-11-26)
+
+- The city view is a map: a walled city on a harbour, a river past the Mills, a gate by the Watch, a road through the Market to the Lid at the centre, the Temple beside it, the Tenements in a corner of the wall. The Lid cracks as the Dreamer rises.
+- Each district shows its Neglect (tint, number, and hatching with a doubled outline at 40 and above), three need bars with need icons, its buildings drawn by state with a condition bar each, its key figure with their grievance, its residents (working, exhausted, scarred, dead), what it makes today, and its posted stewards with what each will do. A turned district is drawn as a hollow.
+- The forecast: `sim.Forecast` after every command. A "turns tonight" banner on the district, a Tonight panel with its causes and the Dreamer's rise in parts, the ghost segment on the meter, and the same line beside "End the day".
+- Stewards by drag and by click; lenses (Neglect, Supply, Order, Upkeep, Output, People); the inspector in short sections with cause chips that lead back to the map; the event card with a line to its district; decrees with cost icons; the Workshop drawer with its chains.
+- `game/model`: `City`, `Inspector`, `ActionBar`, `Workshop`, `Forecast`, `Chip`. The glance test passes for 3 seeds at every day of each tenure.
+- `make smoke-mouse` now posts one steward by dragging its token, one by clicking it and then the district, and one from the inspector.
+
 ## Definition of done
 
 | Requirement | State |

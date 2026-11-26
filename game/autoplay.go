@@ -30,6 +30,7 @@ type autoplay struct {
 	job    *click     // a mouse click in progress
 	mouse  Vector2.XY // where the synthetic mouse is, in window coordinates
 	clicks int
+	drags  int
 }
 
 func newAutoplay(a *App) *autoplay {
@@ -52,12 +53,25 @@ func (p *autoplay) fail(format string, args ...any) {
 func (p *autoplay) press(id string) bool {
 	a := p.app
 	h := a.find(id)
-	if h == nil || !h.act.Enabled {
-		p.fail("the screen offers no enabled control %q", id)
+	if h == nil {
+		p.fail("the screen offers no control %q", id)
+		return false
+	}
+	if !h.act.Enabled {
+		p.fail("the control %q is refused: %s", id, h.act.Reason)
 		return false
 	}
 	if a.opts.mouse {
 		p.job = &click{id: id, h: h, before: a.pressed[id]}
+		if h.dragFrom != "" { // done by dragging something onto it
+			from := a.find(h.dragFrom)
+			if from == nil {
+				p.fail("%q is done by dragging %q, which is not on screen", id, h.dragFrom)
+				return false
+			}
+			p.job.h, p.job.to = from, h
+			p.drags++
+		}
 		return true
 	}
 	if !a.press(id) {
@@ -148,8 +162,8 @@ func (p *autoplay) step() {
 			p.stage = 5 // taking pictures: go on to the Ledger and the end of the tenure
 		}
 		p.press("close-report")
-	case "upgrades":
-		p.press("close-upgrades")
+	case "workshop":
+		p.press("close-drawer")
 	case "ledger":
 		p.stage = 6
 		p.press("close-ledger")
@@ -171,9 +185,16 @@ func (p *autoplay) city() {
 	a := p.app
 	s := &a.game.State
 	switch p.stage {
-	case 5: // pictures: the upgrades, then the Ledger
-		if !p.seen["upgrades"] {
-			p.press("upgrades")
+	case 5: // pictures: the city the morning after, the Workshop, then the Ledger
+		if a.opts.shots != "" && !p.shot["city-after"] {
+			p.shot["city-after"] = true
+			if err := a.snap(filepath.Join(a.opts.shots, "city-after.png")); err != nil {
+				p.fail("screenshot: %v", err)
+			}
+			return
+		}
+		if !p.seen["workshop"] {
+			p.press("workshop")
 		} else {
 			p.press("ledger")
 		}
@@ -187,16 +208,35 @@ func (p *autoplay) city() {
 		return
 	}
 	if s.Day == 1 {
+		// Three stewards go out three ways: one dragged onto its district, one
+		// clicked and then its district clicked, one sent from the inspector.
 		for i, post := range s.Stewards {
-			want := content.DistrictID(i)
-			if post.District != want {
+			want := [...]content.DistrictID{content.Docks, content.Watch, content.Market}[i]
+			if post.District == want {
+				continue
+			}
+			assign := actionID(sim.AssignSteward(i, want, content.NoNeed, -1))
+			switch i {
+			case 0:
+				if a.ch.Armed >= 0 {
+					p.fail("a steward is armed before any was clicked")
+					return
+				}
+				p.press(assign) // nothing is armed, so the only way is the drop
+			case 1:
+				if a.ch.Armed != i {
+					p.press(fmt.Sprintf("steward:%d", i))
+					return
+				}
+				p.press(assign)
+			default:
 				if a.ch.Selected != want {
 					p.press("select:" + want.Slug())
 					return
 				}
-				p.send(sim.AssignSteward(i, want, content.NoNeed, -1))
-				return
+				p.press(assign)
 			}
+			return
 		}
 		p.stage = 2
 	} else {
@@ -345,8 +385,8 @@ func (p *autoplay) whole() {
 	}
 	c := policy.RepairWorst{}.Next(s)
 	open := func(d content.DistrictID) bool { // make sure the district's panel is showing
-		if a.screen == "upgrades" {
-			p.press("close-upgrades")
+		if a.screen == "workshop" {
+			p.press("close-drawer")
 			return false
 		}
 		if a.ch.Selected != d {
@@ -373,8 +413,8 @@ func (p *autoplay) whole() {
 			if !open(c.District) {
 				return
 			}
-		} else if a.screen != "upgrades" {
-			p.press("upgrades")
+		} else if a.screen != "workshop" {
+			p.press("workshop")
 			return
 		}
 	case sim.CmdSendParty:
@@ -406,8 +446,8 @@ func (p *autoplay) whole() {
 		}
 		c = sim.SendParty(c.District, a.ch.Party...) // the same people, in the order they were ticked
 	}
-	if a.screen == "upgrades" && c.Kind != sim.CmdBuyUpgrade {
-		p.press("close-upgrades")
+	if a.screen == "workshop" && c.Kind != sim.CmdBuyUpgrade {
+		p.press("close-drawer")
 		return
 	}
 	p.send(c)

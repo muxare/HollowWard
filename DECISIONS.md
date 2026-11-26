@@ -241,3 +241,27 @@ The six questions at the end of `UI_DESIGN.md` were answered "go": all six defau
 **D94. `--swatch` shows the design system on one page,** and `make swatch` saves a picture of it: every colour token, every icon at 24 and 16, the type scale, the buttons and meters. It is how the icons were judged as silhouettes.
 
 **D95. Window stretch is `canvas_items` with aspect `expand`.** The three sizes in the prompt are 16:9 and show the 1280×720 layout scaled. `make shots` also takes 1440×900, where the canvas is 1280×800 and the layout has to give.
+
+## U2: the village (2026-11-26)
+
+**D96. The city map is drawn in a fixed 960×600 space and scaled to the stage.** District bounds are a table in `game/city.go`, as in `UI_DESIGN.md` section 4. The lens switcher, the stewards' tray, the event card and the Tonight panel sit below the wall inside the same space, so nothing covers a district and one scale factor places everything. At shapes other than 16:9 the map is centred and the inspector takes the spare width.
+
+**D97. A district is one control with a rectangular hit area.** `UI_DESIGN.md` allowed for hit shapes that are not rectangles; the districts are rectangles, so the rectangle is the shape. The Lid's hit shape is its circle. Buildings, residents and steward tokens are small controls on top of their district, each with its own tooltip and click. The district's own action is registered at a point in its bottom-right corner, clear of them.
+
+**D98. What a click on a district does depends on whether a steward is armed.** With none armed it opens the district (`select:<district>`). With one armed it posts that steward (`assign:<n>:<district>:-1:-1`), and the rules' own refusal for a turned district comes back as a toast. A drop always posts. The district registers the three drop actions as "done by dragging the token", so autoplay can press them directly and the mouse test presses them by dragging.
+
+**D99. Things that can be dragged act on release; everything else acts on press.** A steward token must not arm itself on button-down, or the redraw would take the token away under the drag. So a `Canvas` with drag data waits for the button to come up, and counts it as a click only if no drag began.
+
+**D100. Steward tokens carry the steward's initial.** Three identical figures could not be told apart on the map. The label beside a posted token is its plan alone, "+30 Supply, +15 Granary", read from `sim.Forecast`, so it already allows for the cap at 100 and for "lowest" and "worst".
+
+**D101. The forecast is shown three times and computed once.** The banner on the district, the Tonight panel below the wall and the line beside "End the day" all come from one `model.Forecast`. While the day's card is unanswered the bar says "as things stand".
+
+**D102. The inspector is rows in sections.** Every inspector panel (district, Lid, citizen, and the night's panels to come) is the same view model: titled sections of rows, each row an icon, a name, a bar, a value, a note, a cause chip and actions, any of them absent. One drawing function serves them all, and a test holds every row to two lines of text.
+
+**D103. The Workshop is a drawer over the stage.** The upgrades screen is gone. Each chain is drawn from the content: a need, the family it breeds, the material that family drops, then the upgrades that material buys. An upgrade that takes two materials shows both chains.
+
+**D104. A changed district flashes.** `App` keeps the city view model it last drew. A district whose needs, buildings or stewards differ from it gets a gold ring that fades in 250 ms; after a night the districts that turned, were restored or had someone die, scar or tire flash the same way. The ring is marked as a passing effect and is left out of the fresh-build comparison.
+
+**D105. The inspector keeps its scroll position** when it is rebuilt showing the same subject, so choosing a steward's need at the bottom of the panel does not throw the player back to the top.
+
+**D106. The spike is deleted,** as D78 said it would be: `make smoke-mouse` now clicks and drags on the real screens.

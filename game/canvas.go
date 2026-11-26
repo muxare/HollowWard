@@ -30,6 +30,7 @@ type Canvas struct {
 	drag    func() (any, node)  // what a drag from here carries, and its preview
 	canDrop func(data any) bool // whether a drag may be dropped here
 	onDrop  func(data any)      // the drop
+	dragged bool                // a drag began from here since the button went down
 }
 
 // painter is what a paint callback draws with.
@@ -60,8 +61,19 @@ func (c *Canvas) GuiInput(event InputEvent.Instance) {
 	if c.onClick == nil {
 		return
 	}
-	if mb, ok := Object.As[InputEventMouseButton.Instance](event); ok && mb.ButtonIndex() == Input.MouseButtonLeft && event.IsPressed() {
-		c.onClick()
+	mb, ok := Object.As[InputEventMouseButton.Instance](event)
+	if !ok || mb.ButtonIndex() != Input.MouseButtonLeft {
+		return
+	}
+	switch {
+	case c.drag == nil:
+		if event.IsPressed() {
+			c.onClick()
+		}
+	case event.IsPressed():
+		c.dragged = false // something that can be dragged waits for the release
+	case !c.dragged:
+		c.onClick() // pressed and let go without dragging: a click
 	}
 }
 
@@ -69,6 +81,7 @@ func (c *Canvas) GetDragData(at Vector2.XY) any {
 	if c.drag == nil {
 		return nil
 	}
+	c.dragged = true
 	data, ghost := c.drag()
 	if ghost != nil {
 		if g, ok := Object.As[Control.Instance](ghost.AsNode()); ok {

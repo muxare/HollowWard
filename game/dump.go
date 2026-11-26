@@ -24,6 +24,9 @@ import (
 // buttons are enabled, and what each widget says it draws.
 func dump(n Node.Instance, depth int, b *strings.Builder) {
 	obj := Object.Instance(n.AsObject())
+	if obj.HasMeta("transient") {
+		return // a passing effect, not part of what the region shows
+	}
 	fmt.Fprintf(b, "%s%s", strings.Repeat(" ", depth), obj.ClassName())
 	if obj.HasMeta("d") {
 		fmt.Fprintf(b, " {%v}", obj.GetMeta("d"))

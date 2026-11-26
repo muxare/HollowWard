@@ -13,6 +13,7 @@ import (
 	"graphics.gd/classdb/MarginContainer"
 	"graphics.gd/classdb/RenderingServer"
 	"graphics.gd/classdb/SceneTree"
+	"graphics.gd/classdb/ScrollContainer"
 	"graphics.gd/classdb/Viewport"
 	"graphics.gd/variant/Float"
 	"graphics.gd/variant/Vector2"
@@ -43,7 +44,11 @@ type App struct {
 	dry      bool              // building a throwaway copy: register nothing
 	shell    Control.Instance  // top bar, stage, inspector and action bar
 	toasts   Control.Instance
-	lastHit  *hit               // the control last pressed, to hang a toast on
+	lastHit  *hit        // the control last pressed, to hang a toast on
+	cityWas  *model.City // the city as last drawn, to show what a command changed
+	scrolls  map[string]scrollRef
+	scrollAt map[string]int     // where each scroll area stood, by what it shows
+	rescroll map[string]int     // scroll positions to restore once the new nodes are laid out
 	was      map[string]float64 // where animated values stood, so a rebuilt region can tween from there
 	duskAt   int                // Ledger entries when the last dusk fell, for the badge
 	tick     int
@@ -71,6 +76,9 @@ type hit struct {
 	fn     func()      // what a press does, if not the action's own command or choice
 	at     *Vector2.XY // where to click it, in the control's own coordinates; nil means its centre
 	region string
+	// dragFrom is set when the action is done by dropping something here, not
+	// by clicking: it is the id of the action whose control is dragged.
+	dragFrom string
 }
 
 // Ready builds the shell the screens are drawn into.
@@ -80,6 +88,7 @@ func (a *App) Ready() {
 	a.AsControl().SetAnchorsAndOffsetsPreset(Control.PresetFullRect)
 	a.AsControl().SetTheme(newTheme())
 	a.regions, a.hits, a.pressed, a.was = map[string]*region{}, map[string][]*hit{}, map[string]int{}, map[string]float64{}
+	a.scrolls, a.scrollAt, a.rescroll = map[string]scrollRef{}, map[string]int{}, map[string]int{}
 	a.ch = model.NewChoices()
 
 	back := ColorRect.New()
@@ -134,6 +143,12 @@ func (a *App) Ready() {
 // Process redraws after a change and drives autoplay.
 func (a *App) Process(delta Float.X) {
 	a.frames++
+	for key, v := range a.rescroll {
+		if ref, ok := a.scrolls[key]; ok {
+			ref.sc.SetScrollVertical(v)
+		}
+		delete(a.rescroll, key)
+	}
 	if a.dirty {
 		a.dirty = false
 		a.render()
@@ -238,14 +253,19 @@ func (a *App) register(act model.Action, ctl Control.Instance, fn func()) *hit {
 // find is the first enabled control that carries an action, or the first
 // disabled one if none is enabled.
 func (a *App) find(id string) *hit {
-	var off *hit
+	var off, drop *hit
 	for _, h := range a.hits[id] {
-		if h.act.Enabled {
+		switch {
+		case h.act.Enabled && h.dragFrom == "":
 			return h
-		}
-		if off == nil {
+		case h.act.Enabled && drop == nil:
+			drop = h
+		case off == nil:
 			off = h
 		}
+	}
+	if drop != nil {
+		return drop
 	}
 	return off
 }
@@ -297,7 +317,7 @@ func (a *App) button(id, label, hint string, enabled bool, fn func()) Button.Ins
 	if hint != "" {
 		tip(b, hint)
 	}
-	a.register(model.Action{ID: id, Label: label, Hint: hint, Enabled: enabled}, b.AsControl(), fn)
+	a.register(model.Action{ID: id, Label: label, Hint: hint, Reason: hint, Enabled: enabled}, b.AsControl(), fn)
 	if enabled && !a.dry {
 		b.AsBaseButton().OnPressed(func() { a.press(id) })
 	}
@@ -343,6 +363,25 @@ func (a *App) show(name string, vm any, build func() node) {
 	r.vm, r.build, r.shown, r.legacy = vm, build, true, false
 }
 
+// keepScroll remembers a scroll area under a key that says what it shows, so
+// that when its region is rebuilt showing the same thing it does not jump
+// back to the top.
+func (a *App) keepScroll(key string, sc ScrollContainer.Instance) {
+	if a.dry {
+		return
+	}
+	a.scrolls[key] = scrollRef{sc: sc, region: a.building}
+	if v, ok := a.scrollAt[key]; ok && v > 0 {
+		a.rescroll[key] = v
+	}
+}
+
+// scrollRef is a scroll area on screen and the region it belongs to.
+type scrollRef struct {
+	sc     ScrollContainer.Instance
+	region string
+}
+
 // showOld puts an old screen in a region. It is rebuilt on every change.
 func (a *App) showOld(name string, build func() node) {
 	a.tick++
@@ -351,6 +390,13 @@ func (a *App) showOld(name string, build func() node) {
 }
 
 func (a *App) clear(r *region) {
+	// Note where this region's scroll areas stand before their nodes go.
+	for key, ref := range a.scrolls {
+		if ref.region == r.name {
+			a.scrollAt[key] = ref.sc.ScrollVertical()
+			delete(a.scrolls, key)
+		}
+	}
 	for _, k := range r.host.AsNode().GetChildren() {
 		r.host.AsNode().RemoveChild(k)
 		k.QueueFree()
@@ -399,27 +445,44 @@ func (a *App) render() {
 		a.show("page", nil, nil)
 		top := model.NewTopBar(a.game, a.ch)
 		a.show("top", top, func() node { return a.drawTop(top) })
-		var build func() node
-		switch a.screen {
-		case "city":
-			build = a.cityScreen
-		case "upgrades":
-			build = a.upgradeScreen
-		case "dusk":
-			build = a.duskScreen
-		case "map":
-			build = a.mapScreen
-		case "combat":
-			build = a.combatScreen
-		default:
-			build = a.reportScreen
-		}
-		a.showOld("stage", func() node { return margin(sp3, build()) })
-		for _, name := range []string{"inspector", "bar", "drawer"} {
-			a.show(name, nil, nil)
+		if a.screen == "city" || a.screen == "workshop" {
+			a.renderCity()
+		} else {
+			var build func() node
+			switch a.screen {
+			case "dusk":
+				build = a.duskScreen
+			case "map":
+				build = a.mapScreen
+			case "combat":
+				build = a.combatScreen
+			default:
+				build = a.reportScreen
+			}
+			a.showOld("stage", func() node { return margin(sp3, build()) })
+			for _, name := range []string{"inspector", "bar", "drawer"} {
+				a.show(name, nil, nil)
+			}
 		}
 	}
 	a.shell.AsCanvasItem().SetVisible(inShell)
+}
+
+// renderCity shows the day: the village on the stage, the inspector, the
+// action bar, and the Workshop drawer when it is open.
+func (a *App) renderCity() {
+	city := model.NewCity(a.game, a.ch)
+	a.show("stage", city, func() node { return a.drawCity(city) })
+	in := model.NewInspector(a.game, &a.ledger, a.ch)
+	a.show("inspector", in, func() node { return a.drawInspector(in) })
+	bar := model.NewCityBar(a.game, a.ch, city.Forecast)
+	a.show("bar", bar, func() node { return a.drawBar(bar) })
+	if a.ch.Drawer {
+		shop := model.NewWorkshop(a.game)
+		a.show("drawer", shop, func() node { return a.drawWorkshop(shop) })
+	} else {
+		a.show("drawer", nil, nil)
+	}
 }
 
 // screenName says which screen the state and the view choices call for.
@@ -435,8 +498,8 @@ func (a *App) screenName() string {
 		return "letter"
 	case a.ch.Overlay == "report":
 		return "report"
-	case a.ch.Overlay == "upgrades" && a.game.State.Phase == sim.PhaseDay:
-		return "upgrades"
+	case a.ch.Drawer && a.game.State.Phase == sim.PhaseDay:
+		return "workshop"
 	}
 	s := &a.game.State
 	switch s.Phase {

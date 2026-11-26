@@ -83,14 +83,6 @@ func intentText(s *sim.State, e *sim.Enemy) string {
 	return capital("It "+moveText(s, e.Intent)) + ". Then it " + moveText(s, e.Next) + "."
 }
 
-func traitsText(c *sim.Citizen) string {
-	parts := []string{content.Traits[c.Traits[0]].Name, content.Traits[c.Traits[1]].Name}
-	for _, sc := range c.Scars {
-		parts = append(parts, "scar: "+content.Scars[sc].Name)
-	}
-	return strings.Join(parts, ", ")
-}
-
 func traitsTip(c *sim.Citizen) string {
 	var b strings.Builder
 	job := content.Jobs[c.Job]

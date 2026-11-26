@@ -28,7 +28,8 @@ type click struct {
 	h      *hit
 	before int // how often the action had run
 	stage  int
-	to     *hit // for a drag: where to drop
+	to     *hit       // for a drag: where to drop
+	at     Vector2.XY // where the button went down
 }
 
 // toWindow maps a point on the canvas to window coordinates, which is what
@@ -101,8 +102,13 @@ func (p *autoplay) onTarget(want Control.Instance) (bool, string) {
 // runClick advances the click in progress by one frame.
 func (p *autoplay) runClick() {
 	a, j := p.app, p.job
-	if j.stage >= 4 && a.pressed[j.id] > j.before {
-		p.endClick() // the press has happened; its control may already be gone
+	if j.stage >= 3 && a.pressed[j.id] > j.before {
+		// The press has happened; its control may already be gone. If it acted
+		// on button-down, let the button go.
+		if j.stage == 3 {
+			p.mouseButton(j.at, false)
+		}
+		p.endClick()
 		return
 	}
 	if !j.h.ctl.AsNode().IsInsideTree() {
@@ -125,7 +131,8 @@ func (p *autoplay) runClick() {
 			p.fail("a click meant for %q would land on %s", j.id, what)
 			return
 		}
-		p.mouseButton(aim(j.h), true)
+		j.at = aim(j.h)
+		p.mouseButton(j.at, true)
 	case 4:
 		if j.to != nil { // a drag: move off the token, far enough to start one
 			at := aim(j.h)
@@ -169,5 +176,5 @@ func (p *autoplay) byMouse() string {
 	if !p.app.opts.mouse {
 		return ""
 	}
-	return fmt.Sprintf(", %d clicks by mouse", p.clicks)
+	return fmt.Sprintf(", %d clicks and %d drags by mouse", p.clicks-p.drags, p.drags)
 }
