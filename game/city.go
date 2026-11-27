@@ -119,6 +119,7 @@ func (a *App) drawCity(vm model.City) node {
 		b := districtBounds[id]
 		region := a.drawDistrict(d, vm.Lens, b[2], b[3])
 		place(design, region.AsControl(), b[0], b[1])
+		a.anchor("district:"+id.Slug(), region.AsControl())
 		if prev != nil && prev.Day == vm.Day && districtChanged(prev.Districts[id], d) || prev != nil && prev.Day != vm.Day && nightChanged(prev.Districts[id], d) {
 			a.flash(region, b[2], b[3])
 		}
@@ -164,7 +165,7 @@ func (a *App) drawCity(vm model.City) node {
 		add(tray, idle, text("Drag onto a district, or click", 11, colDim))
 	}
 	trayBox := sized(panel(tray), 216, 112)
-	place(design, trayBox.AsControl(), 8, bandY+34)
+	a.anchor("stewards", place(design, trayBox.AsControl(), 8, bandY+34))
 
 	if ev := vm.Event; ev != nil {
 		card := vbox(sp1, hbox(sp2, text("EVENT: "+strings.ToUpper(ev.Title), fsBody, colGold),

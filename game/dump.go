@@ -57,6 +57,17 @@ func dump(n Node.Instance, depth int, b *strings.Builder) {
 // verify checks every region drawn from a view model against a fresh build
 // of the same view model. It stops the run on the first difference.
 func (a *App) verify() {
+	// A note must point at something that is on the screen it is shown on.
+	if r := a.regions["hint"]; r.shown {
+		if ref, ok := a.anchors[a.hintAnchor]; !ok || !ref.ctl.AsNode().IsInsideTree() {
+			fmt.Fprintf(os.Stderr, "verify: FAIL: the note closed by %q points at %q, which is not on screen %q.\n", a.hintID, a.hintAnchor, a.screen)
+			if a.auto != nil {
+				a.auto.done = true
+			}
+			a.quit(1)
+			return
+		}
+	}
 	for _, name := range []string{"top", "stage", "inspector", "bar", "drawer", "page"} {
 		r := a.regions[name]
 		if !r.shown || r.legacy || r.host.AsNode().GetChildCount() == 0 {

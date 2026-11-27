@@ -65,7 +65,10 @@ func (a *App) drawTop(vm model.TopBar) node {
 	if vm.Badge > 0 {
 		led.Label = fmt.Sprintf("Ledger +%d", vm.Badge)
 	}
-	return hbox(sp4, left, dream, stores, a.btn(led, btnStyle{icon: "ledger", iconCol: colGold}))
+	book := a.btn(led, btnStyle{icon: "ledger", iconCol: colGold})
+	a.anchorNode("ledger", book)
+	a.anchor("dreamer", meter.AsControl())
+	return hbox(sp4, left, dream, stores, book)
 }
 
 // pip is one night on the tenure track: what happened is drawn as a shape,

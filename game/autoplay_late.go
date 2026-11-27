@@ -257,7 +257,7 @@ func (p *autoplay) late() {
 	a.game, a.report, a.recent, a.message = g, nil, nil, ""
 	a.ledger = a.ledger.Record(g.Log) // what this warden would have learned by now
 	a.ch = model.NewChoices().After(&g.State, nil)
-	a.ch.Dismissed = map[string]bool{"city": true, "dusk": true, "combat": true}
+	a.ch.Read = model.AllRead() // these pictures are of the screens, not of the notes
 	for d := range g.State.Districts {
 		if g.State.Districts[d].Turned && g.State.Phase == sim.PhaseDay {
 			a.ch.Selected = content.DistrictID(d)

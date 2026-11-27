@@ -148,7 +148,7 @@ func (a *App) drawDusk(d model.Dusk) node {
 			}
 		}
 	}
-	place(design, sized(panel(rise), 356, 282).AsControl(), mapW*k+16, 0)
+	a.anchor("rise", place(design, sized(panel(rise), 356, 282).AsControl(), mapW*k+16, 0))
 
 	// The party: four slots, then every living citizen as a card.
 	slots := hbox(sp2, text("PARTY", fsSmall, colDim))
@@ -355,9 +355,16 @@ func (a *App) memberCard(m model.MemberView, w float64) node {
 			aim = m.Target.Reason
 		}
 		kids = append(kids, para(aim, 10, colGold, int(w)-20))
-		return a.card(m.Target, w, 84, colGold, kids...)
+		card := a.card(m.Target, w, 84, colGold, kids...)
+		if m.Downed {
+			a.anchorNode("downed", card)
+		}
+		return card
 	}
 	box := framed(border, vbox(1, kids...))
+	if m.Downed {
+		a.anchor("downed", box.AsControl())
+	}
 	box.AsControl().SetCustomMinimumSize(pt(w, 84))
 	tip(box, m.Tip)
 	describe(box, fmt.Sprintf("member %d acting=%v downed=%v", m.ID, m.Acting, m.Downed))

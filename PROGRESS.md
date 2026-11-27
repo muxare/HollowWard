@@ -135,6 +135,13 @@ Balance with the starting values (not yet tuned):
 - Keyboard shortcuts, shown in tooltips; tweens of 250 ms that end at once under autoplay; `make shots` at four sizes with four late-tenure states; a colour-blind pass with one fix.
 - Every screenshot at 1280×720 was looked at, and the city, dusk, fights and Ledger at other sizes. What was fixed on the way: the action bar pushed the whole shell wider than the window; steward labels ran out of their districts; panels below the wall overflowed; party cards overflowed the map's strip; an enemy's cause line ran into the next enemy.
 
+**The old warden's notes** (2026-11-27)
+
+- The game now teaches itself through story: sixteen notes in the old warden's hand, each a line of their tenure and one thing to try, each shown the first time its rule matters and framing what it is about.
+- First day: the stewards, the forecast, the district about to turn. First night: what a hollow is made of, who to send and what it costs, the ways deeper, enemy intents. Later, as they come up: Downed, the dawn report, a hollow left open, the Ledger, the Workshop and farming neglect, buildings, decrees, quiet nights, the Dreamer at half.
+- Read notes are saved across sessions and tenures and kept in the Ledger under Notes. "No more notes" stops them.
+- `make smoke` fails unless the first night shows its six notes; every smoke test fails if a note points at something not on screen; `make shots` saves a picture of each note as it first appears.
+
 ## Definition of done
 
 | Requirement | State |
@@ -191,7 +198,8 @@ Nobody has played this build by hand. The tests prove the screens are consistent
 7. **Tooltips on the map.** Buildings, residents and the key figure explain themselves on hover. Do they appear promptly, and do they get in the way?
 8. **The fight.** Are the two intent lines read before acting? Is the exact-damage line on each target noticed?
 9. **The dawn report.** Six panels. Which are read and which are skipped?
-10. **Time.** How long does a tenure take now? The estimate was 65 to 89 minutes on the old screens.
+10. **The notes.** Do they come at the right moment, or in the way? Which did you close without reading? After the first night, could you say what a hollow is made of?
+11. **Time.** How long does a tenure take now? The estimate was 65 to 89 minutes on the old screens.
 
 ## Known issues in the UI rebuild
 
@@ -200,5 +208,6 @@ Nobody has played this build by hand. The tests prove the screens are consistent
 - A district does not light up while a steward is dragged over it.
 - Motion is modest: meters glide, a changed district flashes, the turning district darkens. Phase changes are not animated beyond that.
 - Fights of four enemies were not seen (D117). The layout has room; it has not been looked at.
-- The hint's line can cross other things on its way to what it explains.
+- The notes' wording has not been read by a player. Each has a test for when it shows, none for whether it teaches.
+- "Forty" and "half way" in two notes' story lines are words, not numbers from the tuning (D126).
 - The old `PLAN.md` and `QUESTIONS.md` describe M0 to M6 and were left as they are. `UI_DESIGN.md` is the plan this work followed; where it and the build differ, `DECISIONS.md` D84 to D119 say how.

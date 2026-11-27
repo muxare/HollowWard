@@ -1,9 +1,12 @@
 package game
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
+	"sort"
+	"strings"
 	"time"
 
 	"graphics.gd/classdb/ColorRect"
@@ -51,8 +54,8 @@ type App struct {
 	hintBox    Control.Instance
 	hintLine   *Canvas
 	hintAnchor string
-	hintFrom   Vector2.XY
-	hintTo     Vector2.XY
+	hintID     string     // the action that closes the note now showing, or ""
+	hintRect   [4]float64 // what the note is about, on the canvas: left, top, right, bottom
 	scrolls    map[string]scrollRef
 	scrollAt   map[string]int     // where each scroll area stood, by what it shows
 	rescroll   map[string]int     // scroll positions to restore once the new nodes are laid out
@@ -142,6 +145,7 @@ func (a *App) Ready() {
 	add(a, back, shell, drawer, page, hint, a.toasts)
 
 	a.loadLedger()
+	a.loadRead()
 	if a.opts.autoplay {
 		a.auto = newAutoplay(a)
 	}
@@ -309,6 +313,9 @@ func (a *App) press(id string) bool {
 	default:
 		if next, ok := a.ch.Press(id, a.state()); ok {
 			a.ch = next
+			if strings.HasPrefix(id, "dismiss-hint:") {
+				a.saveRead()
+			}
 		}
 	}
 	return true
@@ -477,7 +484,9 @@ func (a *App) render() {
 	if key == "workshop" {
 		key = "city"
 	}
-	if h := model.NewHint(key, &a.ledger, a.ch); h != nil && a.screen != "workshop" {
+	a.hintID = ""
+	if h := model.NewHint(key, a.game, &a.ledger, a.ch); h != nil && a.screen != "workshop" {
+		a.hintID = h.Dismiss.ID
 		a.show("hint", *h, func() node { return a.drawHint(*h) })
 	} else {
 		hide("hint")
@@ -582,7 +591,9 @@ func (a *App) loadGame() {
 		return
 	}
 	a.game, a.message = g, ""
+	read := a.ch.Read
 	a.ch = model.NewChoices().After(&g.State, nil)
+	a.ch.Read = read
 	a.report, a.recent, a.duskAt = nil, nil, len(a.ledger.Entries)
 }
 
@@ -606,4 +617,42 @@ func (a *App) loadLedger() {
 		return
 	}
 	a.ledger = *l
+}
+
+// Which of the old warden's notes have been read is kept in its own small
+// file. It is not game state and not the Ledger: it is what this player has
+// been told, and it holds across tenures so that no note is shown twice.
+const readPath = "user://notes-read.json"
+
+func (a *App) saveRead() {
+	if a.opts.autoplay {
+		return // autoplay reads every note afresh on every run
+	}
+	var slugs []string
+	for slug, ok := range a.ch.Read {
+		if ok {
+			slugs = append(slugs, slug)
+		}
+	}
+	sort.Strings(slugs)
+	data, err := json.Marshal(slugs)
+	if err == nil {
+		err = writeFile(readPath, data)
+	}
+	if err != nil {
+		a.message = "Could not save which notes were read: " + err.Error()
+	}
+}
+
+func (a *App) loadRead() {
+	if a.opts.autoplay || !FileAccess.FileExists(readPath) {
+		return
+	}
+	var slugs []string
+	if err := json.Unmarshal([]byte(FileAccess.GetFileAsString(readPath)), &slugs); err != nil {
+		return // unreadable: the notes are simply shown again
+	}
+	for _, slug := range slugs {
+		a.ch.Read[slug] = true
+	}
 }

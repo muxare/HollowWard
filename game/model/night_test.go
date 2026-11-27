@@ -296,19 +296,6 @@ func TestMetaScreens(t *testing.T) {
 		}
 	}
 	ch := NewChoices()
-	for _, screen := range []string{"city", "dusk", "map", "combat", "report"} {
-		h := NewHint(screen, l, ch)
-		if h == nil || h.Anchor == "" || len(h.Text) > 170 || h.Dismiss.ID != "dismiss-hint:"+screen {
-			t.Fatalf("hint for %s: %+v", screen, h)
-		}
-		next, ok := ch.Press(h.Dismiss.ID, nil)
-		if !ok || NewHint(screen, l, next) != nil {
-			t.Fatalf("the %s hint cannot be dismissed", screen)
-		}
-	}
-	if NewHint("city", &sim.Ledger{Tenures: 1}, ch) != nil {
-		t.Fatal("hints are for the first tenure only")
-	}
 	for _, tab := range []string{"enemies", "hazards", "hearts", "notes"} {
 		c2 := ch
 		c2.Tab = tab

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"graphics.gd/classdb/Input"
 	"graphics.gd/variant/Vector2"
@@ -35,14 +36,16 @@ type autoplay struct {
 	drags            int
 	keys             int
 	tabbed           bool
-	lateAt, lateWait int // the late-tenure pictures: which one, and frames left before it is taken
+	notes            map[string]bool // the old warden\'s notes read on the way
+	snapNext         string          // a picture to take once the screen has settled
+	lateAt, lateWait int             // the late-tenure pictures: which one, and frames left before it is taken
 }
 
 func newAutoplay(a *App) *autoplay {
 	if a.opts.seed == 0 {
 		a.opts.seed = 20261126 // a fixed city, so the smoke test is repeatable
 	}
-	return &autoplay{app: a, shot: map[string]bool{}, seen: map[string]bool{}}
+	return &autoplay{app: a, shot: map[string]bool{}, seen: map[string]bool{}, notes: map[string]bool{}}
 }
 
 func (p *autoplay) fail(format string, args ...any) {
@@ -114,6 +117,17 @@ func (p *autoplay) step() {
 		p.runClick()
 		return
 	}
+	if p.snapNext != "" {
+		if p.wait > 0 {
+			p.wait--
+			return
+		}
+		if err := a.snap(p.snapNext); err != nil {
+			p.fail("screenshot: %v", err)
+			return
+		}
+		p.snapNext = ""
+	}
 	if p.stage == 8 {
 		p.late()
 		return
@@ -149,8 +163,16 @@ func (p *autoplay) step() {
 	}
 
 	// A player reads the screen's hint and closes it before playing on.
-	if id := "dismiss-hint:" + a.screen; a.find(id) != nil {
-		p.press(id)
+	if a.hintID != "" && a.find(a.hintID) != nil {
+		if name := "note-" + strings.TrimPrefix(a.hintID, "dismiss-hint:"); a.opts.shots != "" && !p.shot[name] {
+			// When taking pictures, each note is photographed as it first appears.
+			p.shot[name] = true
+			p.wait = 3
+			p.snapNext = filepath.Join(a.opts.shots, name+".png")
+			return
+		}
+		p.notes[a.hintID] = true
+		p.press(a.hintID)
 		return
 	}
 	if a.opts.full && a.screen != "title" && a.screen != "letter" {
@@ -191,6 +213,16 @@ func (p *autoplay) step() {
 	case "workshop":
 		p.press("close-drawer")
 	case "ledger":
+		if a.ch.Tab != "notes" { // one more picture: the notes read so far, kept in the Ledger
+			p.press("tab:notes")
+			return
+		}
+		if !p.shot["ledger-notes"] {
+			p.shot["ledger-notes"] = true
+			p.wait = 3
+			p.snapNext = filepath.Join(a.opts.shots, "ledger-notes.png")
+			return
+		}
 		p.stage = 6
 		p.press("close-ledger")
 	case "summary":
@@ -357,6 +389,13 @@ func (p *autoplay) finish() bool {
 			return false
 		}
 	}
+	// The first night teaches as it goes: each of these notes must have come up.
+	for _, want := range []string{"stewards", "tonight", "turning", "party", "hollow", "fight"} {
+		if !p.notes["dismiss-hint:"+want] {
+			p.fail("the first night never showed the old warden's note %q", want)
+			return false
+		}
+	}
 	turned := 0
 	for _, h := range s.Hollows {
 		if h != nil {
@@ -385,8 +424,8 @@ func (p *autoplay) finish() bool {
 			p.fail("the save on disk is not the game in play")
 			return false
 		}
-		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s\n",
-			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer))
+		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s, %d notes read\n",
+			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer), len(p.notes))
 		return true
 	}
 	return false
@@ -415,7 +454,7 @@ func (p *autoplay) whole() {
 			p.fail("the Ledger counts %d finished tenures, want 1", a.ledger.Tenures)
 			return
 		}
-		fmt.Printf("autoplay: ok. A whole tenure through the UI: %d steps, %s after %d nights, screens %d\n", p.steps, s.Outcome, s.Nights, len(p.seen))
+		fmt.Printf("autoplay: ok. A whole tenure through the UI: %d steps, %s after %d nights, screens %d, notes read %d\n", p.steps, s.Outcome, s.Nights, len(p.seen), len(p.notes))
 		p.done = true
 		a.quit(0)
 		return

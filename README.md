@@ -32,7 +32,7 @@ Written in Go on the Godot engine, joined by [graphics.gd](https://github.com/qu
 
 ## Playing
 
-`make run`. Twenty nights. By day, drag your three stewards onto the districts that are slipping (or click a steward, then a district), answer the event, issue a decree if you can pay for it, and end the day. The Tonight panel says what dusk will do if the day ended now. At dusk the most neglected district turns, if its Neglect is 40 or more. Send up to four citizens in, or leave it open and let it feed the Dreamer. Click anything to see why it exists. Keys: E ends the day, 1 to 3 pick a steward or a combat action, Tab cycles districts, Space is the primary action, L opens the Ledger, Esc closes or lets go.
+`make run`. Twenty nights. By day, drag your three stewards onto the districts that are slipping (or click a steward, then a district), answer the event, issue a decree if you can pay for it, and end the day. The Tonight panel says what dusk will do if the day ended now. At dusk the most neglected district turns, if its Neglect is 40 or more. Send up to four citizens in, or leave it open and let it feed the Dreamer. Notes in the old warden's hand turn up as each rule first matters; they are kept in the Ledger, under Notes. Click anything to see why it exists. Keys: E ends the day, 1 to 3 pick a steward or a combat action, Tab cycles districts, Space is the primary action, L opens the Ledger, Esc closes or lets go.
 
 ## Layout
 

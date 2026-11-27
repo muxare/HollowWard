@@ -293,3 +293,21 @@ The six questions at the end of `UI_DESIGN.md` were answered "go": all six defau
 **D118. The colour-blind pass.** The late city and a fight were put through deuteranopia and protanopia simulations (Machado et al., 2009) and looked at. One thing leaned on colour and was fixed: a need bar below the line that breeds enemies was told from one above it mainly by red against orange, so every need bar on the map now has a tick at that line. Everything else already had a second signal: Neglect has its number, hatching and a doubled outline from 40; a district about to turn has a banner in words; a hollow has hatching, cracks and "TURNED"; buildings have a crack and a hazard badge, or a lit window and a safe-room badge; residents have a "z", a notch or a cross; need lines have their own icons; rooms and intents have their own shapes; the current step of the loop and the acting citizen have a marker.
 
 **D119. `make shots` takes four sizes:** 1280×720, 1600×900, 1920×1080 and 1440×900.
+
+## The old warden's notes (2026-11-27)
+
+Asked for: the story extended so that it nudges the player toward learning the mechanics, fleshed out enough to be interesting and no more.
+
+**D120. The tutorial is the old warden's notes.** Sixteen notes "pinned around the keep", each two things: a line of that warden's own tenure, in the display face, and one plain instruction. The story line is why the rule matters; the instruction is what to try. They replace the five generic hints of D62 and D115. Read in order they are the old warden's tenure in brief, from asking for a fourth steward to the Dreamer passing half way, and they agree with the letter and the five fragments. The letter gains one line that says the notes exist.
+
+**D121. A note shows the first time its rule matters, not the first time its screen opens.** `game/model/lessons.go` holds one rule per note: which screen, when, and what it points at. The stewards note needs nobody posted; the forecast note needs one steward posted; the turning note is tied to the district `sim.Forecast` says will turn; the Workshop note waits for the first material; the Downed note for the first citizen to go down; the half-way note for the Dreamer at 50. No rule of the game is restated: each condition is read from the state, the Ledger or a sim query.
+
+**D122. Pacing.** One note at a time. After one is closed the next waits until the player does something. The city shows at most three in a day, which is what the first day needs. A test plays five tenures with a warden who reads every note, and checks that each comes when what it says is true, once, and that between them the five tenures show all sixteen.
+
+**D123. A note is shown until it is read, and that is remembered.** Which notes have been read is kept in `user://notes-read.json`, apart from the save and the Ledger: it is what this player has been told. So a note is never shown twice, a warden who loses on the third night still gets the later notes in the next tenure, and "Continue" does not bring back what was closed. This replaces "first tenure only". "No more notes" reads them all at once.
+
+**D124. Read notes are kept in the Ledger, under Notes,** above the pages found in safe rooms, in the story's order. Unread ones are not listed.
+
+**D125. A note frames what it is about.** A gold frame round the element, with the note docked where the hints were. The line from the note to the element (D115) is gone: it crossed whatever lay between. Under autoplay a note that points at something not on screen fails the run.
+
+**D126. The numbers in the notes come from the tuning.** A note's instruction may hold `{turn}`, `{ruin}`, `{haven}`, `{mend}`, `{death}`, `{quiet}`, `{open}` or `{max}`; `Lesson.Instruction` fills them from `content.T`, and a test checks none is left unfilled. The story lines hold no numbers but "forty" and "half way", which a test would not catch if the tuning moved.

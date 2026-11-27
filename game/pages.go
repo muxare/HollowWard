@@ -7,6 +7,7 @@ import (
 	"graphics.gd/classdb/Control"
 	"graphics.gd/classdb/ScrollContainer"
 	"graphics.gd/variant/Color"
+	"graphics.gd/variant/Object"
 	"graphics.gd/variant/Vector2"
 
 	"hollowward/game/model"
@@ -209,7 +210,17 @@ func (a *App) drawCodex(c model.Codex) node {
 		add(body, vbox(sp1, hbox(sp1, icon(g.Icon, 16, col), text(g.Title, fsBody, col)), cards))
 	}
 	if c.Tab == "notes" {
-		add(body, text(fmt.Sprintf("THE OLD WARDEN'S NOTES: %d of %d found, in safe rooms", len(c.Notes), c.Pages), fsBody, colGold))
+		add(body, text(fmt.Sprintf("PINNED AROUND THE KEEP, IN THE OLD WARDEN'S HAND: %d of %d read", len(c.Hand), c.HandAll), fsBody, colGold))
+		for _, n := range c.Hand {
+			q := heading("“"+n.Voice+"”", fsLead, colText)
+			q.SetAutowrapMode(3)
+			q.AsControl().SetCustomMinimumSize(pt(900, 0))
+			add(body, vbox(2, q, hbox(sp1, gap(sp3, 0), icon("arrow", 12, colGold), para(n.Do, fsSmall, colGold, 860))))
+		}
+		if len(c.Hand) < c.HandAll {
+			add(body, text("?   The rest turn up when you need them.", fsBody, colDim))
+		}
+		add(body, gap(0, sp2), text(fmt.Sprintf("THE OLD WARDEN'S NOTES: %d of %d found, in safe rooms", len(c.Notes), c.Pages), fsBody, colGold))
 		for _, n := range c.Notes {
 			q := heading("“"+n+"”", fsLead, colText)
 			q.SetAutowrapMode(3)
@@ -330,25 +341,44 @@ func (a *App) anchor(name string, c Control.Instance) {
 	}
 }
 
+// anchorNode is anchor for something built as a node.
+func (a *App) anchorNode(name string, n node) {
+	if c, ok := Object.As[Control.Instance](n.AsNode()); ok {
+		a.anchor(name, c)
+	}
+}
+
 type anchorRef struct {
 	ctl    Control.Instance
 	region string
 }
 
-// drawHint draws the first tenure's hint for this screen: a callout that
-// points at the element it explains, with a way to dismiss it.
+// drawHint draws a note in the old warden's hand: a line of their story in
+// the display face, the one thing to try in plain words, and a line to the
+// element it is about.
 func (a *App) drawHint(h model.Hint) node {
 	layer := Control.New()
 	layer.SetMouseFilter(Control.MouseFilterIgnore)
-	box := framed(colGold, vbox(sp1, para(h.Text, fsSmall, colText, 300), hbox(sp2, spacer(), a.btn(h.Dismiss, btnStyle{size: fsSmall}))))
+	voice := heading("“"+h.Voice+"”", fsBody+1, colText)
+	voice.SetAutowrapMode(3)
+	voice.AsControl().SetCustomMinimumSize(pt(288, 0))
+	box := framed(colGold, vbox(sp1,
+		hbox(sp1, icon("key", 12, colGold), text("IN THE OLD WARDEN'S HAND", 10, colGold)),
+		voice,
+		hbox(sp1, icon("arrow", 12, colGold), para(h.Do, fsSmall, colGold, 268)),
+		hbox(sp2, a.btn(h.Stop, btnStyle{size: 11}), spacer(), a.btn(h.Dismiss, btnStyle{size: fsSmall, primary: true}))))
 	box.AsControl().AddThemeStyleboxOverride("panel", flat(colBack, colGold, 2, 8).AsStyleBox())
+	describe(box, "note "+h.Slug+" at "+h.Anchor)
 	pointer := newCanvas(0, 0, "hint pointer "+h.Anchor, nil)
 	pointer.paint = func(p *painter) {
-		if a.hintTo == a.hintFrom {
+		if a.hintRect == ([4]float64{}) {
 			return
 		}
-		p.line(float64(a.hintFrom.X), float64(a.hintFrom.Y), float64(a.hintTo.X), float64(a.hintTo.Y), colGold, 2)
-		p.circle(float64(a.hintTo.X), float64(a.hintTo.Y), 4, colGold)
+		// A frame round what the note is about. A line from the note to it
+		// was tried first, and crossed whatever lay between.
+		r := a.hintRect
+		p.frame(r[0]-3, r[1]-3, r[2]-r[0]+6, r[3]-r[1]+6, colGold, 2)
+		p.frame(r[0]-6, r[1]-6, r[2]-r[0]+12, r[3]-r[1]+12, alpha(colGold, 0.35), 1)
 	}
 	add(layer, pointer, box)
 	if !a.dry {
@@ -357,9 +387,9 @@ func (a *App) drawHint(h model.Hint) node {
 	return layer
 }
 
-// placeHint docks the hint in the corner above the action bar, over the foot
-// of the inspector, where it covers nothing on the stage, and draws its line
-// to the element it explains. It runs every frame, because the anchor's place
+// placeHint docks the note in the corner above the action bar, over the foot
+// of the inspector, where it covers nothing on the stage, and frames the
+// element it is about. It runs every frame, because the anchor's place
 // is only known once the screen has been laid out.
 func (a *App) placeHint() {
 	r := a.regions["hint"]
@@ -369,17 +399,15 @@ func (a *App) placeHint() {
 	screen := a.AsControl().Size()
 	size := a.hintBox.Size()
 	pos := pt(float64(screen.X-size.X)-sp3, float64(screen.Y-size.Y)-actionBarH-sp3)
-	var from, to Vector2.XY
+	var rect [4]float64
 	if ref, ok := a.anchors[a.hintAnchor]; ok && ref.ctl.AsNode().IsInsideTree() {
 		lo := globalPoint(ref.ctl, pt(0, 0))
 		hi := globalPoint(ref.ctl, ref.ctl.Size())
-		from = pt(float64(pos.X), float64(pos.Y)+float64(size.Y)/2)
-		// The nearest point of the anchor to the callout.
-		to = pt(max(float64(lo.X), min(float64(from.X), float64(hi.X))), max(float64(lo.Y), min(float64(from.Y), float64(hi.Y))))
+		rect = [4]float64{float64(lo.X), float64(lo.Y), float64(hi.X), float64(hi.Y)}
 	}
-	if a.hintBox.Position() != pos || a.hintFrom != from || a.hintTo != to {
+	if a.hintBox.Position() != pos || a.hintRect != rect {
 		a.hintBox.SetPosition(pos)
-		a.hintFrom, a.hintTo = from, to
+		a.hintRect = rect
 		a.hintLine.AsCanvasItem().QueueRedraw()
 	}
 }

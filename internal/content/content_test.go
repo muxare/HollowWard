@@ -1,6 +1,9 @@
 package content
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDistrictsShape(t *testing.T) {
 	total := 0
@@ -136,6 +139,40 @@ func TestCitizenTables(t *testing.T) {
 		m := sc.Mods()
 		if sc.ID != ScarID(id) || (m == Mods{}) {
 			t.Errorf("scar %d: every scar must cost something", id)
+		}
+	}
+}
+
+// The old warden's notes are short, each has a line of story and a plain
+// instruction, and every number in them comes from the tuning.
+func TestLessons(t *testing.T) {
+	if n := len(OpeningLetter); n < 5 || n > 8 {
+		t.Errorf("the letter is %d lines, want 5 to 8", n)
+	}
+	seen := map[string]bool{}
+	for _, l := range Lessons {
+		if l.Slug == "" || seen[l.Slug] {
+			t.Errorf("lesson slug %q is empty or repeated", l.Slug)
+		}
+		seen[l.Slug] = true
+		if n := len(l.Voice); n < 40 || n > 160 {
+			t.Errorf("%s: the story line is %d characters, want 40 to 160", l.Slug, n)
+		}
+		do := l.Instruction()
+		if n := len(do); n < 30 || n > 130 {
+			t.Errorf("%s: the instruction is %d characters, want 30 to 130", l.Slug, n)
+		}
+		if strings.ContainsAny(do, "{}") || strings.ContainsAny(l.Voice, "{}") {
+			t.Errorf("%s: an unfilled number: %q", l.Slug, do)
+		}
+	}
+	if n := len(Lessons); n < 12 || n > 18 {
+		t.Errorf("%d lessons: enough to teach the game, not so many that nobody reads them", n)
+	}
+	byNumber := map[string]string{"neglect": "40", "downed": "25%", "open": "adds 15 ", "buildings": "30", "quiet": "adds 5 ", "half": "At 100 "}
+	for _, l := range Lessons {
+		if want, ok := byNumber[l.Slug]; ok && !strings.Contains(l.Instruction(), want) {
+			t.Errorf("%s: %q should carry the tuning's %q", l.Slug, l.Instruction(), want)
 		}
 	}
 }

@@ -307,9 +307,11 @@ type Codex struct {
 	Groups  []CodexGroup
 	Known   int
 	Total   int
-	Notes   []string // the pages found, in order
-	Pages   int      // how many pages there are
-	Closing []string // the last page, once every page is found
+	Notes   []string   // the pages found, in order
+	Pages   int        // how many pages there are
+	Hand    []HandNote // the old warden's pinned notes the player has read, to read again
+	HandAll int        // how many there are
+	Closing []string   // the last page, once every page is found
 	Wardens int
 	Won     int
 	Close   Action
@@ -383,6 +385,12 @@ func NewCodex(l *sim.Ledger, ch Choices) Codex {
 	}
 	if l.HasAllFragments() {
 		c.Closing = content.ClosingText
+	}
+	c.HandAll = len(content.Lessons)
+	for _, ls := range content.Lessons {
+		if ch.Read[ls.Slug] {
+			c.Hand = append(c.Hand, HandNote{Voice: ls.Voice, Do: ls.Instruction()})
+		}
 	}
 	size := map[string]int{"enemies": int(content.NumEnemies), "hearts": int(content.NumDistricts) * int(content.NumNeeds)}
 	size["hazards"] = c.Total - size["enemies"] - size["hearts"]
@@ -502,33 +510,4 @@ func NewSummary(g *sim.Game) Summary {
 	sum.Next = Choice("new-tenure", "Hand on the keys", "A new warden, a reshuffled city.")
 	sum.Next.Key = "Space"
 	return sum
-}
-
-// --- Hints ---
-
-// Hint is one piece of guidance, attached to the thing it explains. Hints
-// show during the first tenure only, one to a screen, and can be dismissed.
-type Hint struct {
-	Screen  string
-	Anchor  string // the name of the element it points at
-	Text    string
-	Dismiss Action
-}
-
-var hints = map[string][2]string{
-	"city":   {"tonight", "This is tonight if the day ended now. Post a steward and watch it change: three stewards, six districts, so some district always slips."},
-	"dusk":   {"party", "A turned district is rebuilt from what it lacked. Pick up to four citizens. Whoever goes works at half strength tomorrow."},
-	"map":    {"room", "Lit rooms are the ways deeper. Every room is here for a reason: hover to see it. Going home leaves the district turned."},
-	"combat": {"intent", "Every enemy shows what it will do next, and after that. Pick an action, then a target. At 0 HP a citizen is Downed and may not wake."},
-	"report": {"chips", "Everything the night made is listed with the piece of the city that made it. Click a chip to see it on the map."},
-}
-
-// NewHint is the hint for a screen, or nil if there is none to show.
-func NewHint(screen string, l *sim.Ledger, ch Choices) *Hint {
-	h, ok := hints[screen]
-	if !ok || l.Tenures > 0 || ch.Dismissed[screen] {
-		return nil
-	}
-	d := Choice("dismiss-hint:"+screen, "Got it", "")
-	return &Hint{Screen: screen, Anchor: h[0], Text: h[1], Dismiss: d}
 }

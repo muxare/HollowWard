@@ -39,21 +39,24 @@ type Subject struct {
 // Choices are what the player is looking at. None of it is game state, and
 // none of it is ever saved.
 type Choices struct {
-	Overlay   string             // "", "letter", "ledger", "report"
-	Drawer    bool               // the Workshop is open
-	Selected  content.DistrictID // the district open in the city view
-	Lens      Lens
-	Armed     int                // the steward waiting for a district, or -1
-	Subject   Subject            // what the inspector shows, if not the selected district
-	Focus     string             // a cause id to highlight: "market/supply"
-	Target    content.DistrictID // the hollow chosen at dusk
-	Party     []int              // citizens picked at dusk, in order
-	AskStay   bool               // "Send nobody" is waiting to be confirmed
-	Act       sim.ActionKind     // the combat action waiting for a target
-	Aim       int                // which target the keyboard is on
-	Tab       string             // the Ledger's tab
-	Badge     int                // Ledger entries added by the last night
-	Dismissed map[string]bool    // hints the player has closed
+	Overlay    string             // "", "letter", "ledger", "report"
+	Drawer     bool               // the Workshop is open
+	Selected   content.DistrictID // the district open in the city view
+	Lens       Lens
+	Armed      int                // the steward waiting for a district, or -1
+	Subject    Subject            // what the inspector shows, if not the selected district
+	Focus      string             // a cause id to highlight: "market/supply"
+	Target     content.DistrictID // the hollow chosen at dusk
+	Party      []int              // citizens picked at dusk, in order
+	AskStay    bool               // "Send nobody" is waiting to be confirmed
+	Act        sim.ActionKind     // the combat action waiting for a target
+	Aim        int                // which target the keyboard is on
+	Tab        string             // the Ledger's tab
+	Badge      int                // Ledger entries added by the last night
+	Read       map[string]bool    // the old warden's notes the player has read, by slug
+	Hush       bool               // a note was just closed: hold the next until the player does something
+	NotesDay   int                // the day NotesToday counts
+	NotesToday int                // notes read in the city on that day: it shows no more than CityNotesPerDay
 }
 
 // NewChoices is where a session starts.
@@ -64,9 +67,9 @@ func NewChoices() Choices {
 func (c Choices) clone() Choices {
 	n := c
 	n.Party = append([]int(nil), c.Party...)
-	n.Dismissed = map[string]bool{}
-	for k, v := range c.Dismissed {
-		n.Dismissed[k] = v
+	n.Read = map[string]bool{}
+	for k, v := range c.Read {
+		n.Read[k] = v
 	}
 	return n
 }
@@ -75,6 +78,7 @@ func (c Choices) clone() Choices {
 // the id was one it knows. It never touches the game.
 func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 	n := c.clone()
+	n.Hush = false // doing anything lets the next note come
 	head, arg, _ := strings.Cut(id, ":")
 	num := func() int {
 		v, err := strconv.Atoi(arg)
@@ -170,8 +174,22 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 		} else {
 			n.Aim++
 		}
-	case "dismiss-hint":
-		n.Dismissed[arg] = true
+	case "dismiss-hint": // a note is read; "all" reads every one, which stops them
+		if arg == "all" {
+			for _, l := range content.Lessons {
+				n.Read[l.Slug] = true
+			}
+		} else {
+			n.Read[arg] = true
+		}
+		if s != nil && s.Phase == sim.PhaseDay && c.Overlay == "" {
+			if n.NotesDay != s.Day {
+				n.NotesDay, n.NotesToday = s.Day, 0
+			}
+			n.NotesToday++
+		}
+		n.Hush = true
+		return n, true
 	default:
 		return c, false
 	}
@@ -182,7 +200,7 @@ func (c Choices) Press(id string, s *sim.State) (Choices, bool) {
 // that no longer makes sense is dropped.
 func (c Choices) After(s *sim.State, events []sim.Event) Choices {
 	n := c.clone()
-	n.Armed, n.AskStay, n.Act, n.Aim = -1, false, "", 0
+	n.Armed, n.AskStay, n.Act, n.Aim, n.Hush = -1, false, "", 0, false
 	for _, e := range events {
 		switch e.Kind {
 		case sim.EvTurned:
@@ -190,9 +208,9 @@ func (c Choices) After(s *sim.State, events []sim.Event) Choices {
 		case sim.EvNightEnded:
 			n.Overlay, n.Party, n.Target, n.Subject = "report", nil, content.NoDistrict, Subject{}
 		case sim.EvTenureStarted:
-			keep := n.Dismissed
+			keep := n.Read
 			n = NewChoices()
-			n.Overlay, n.Dismissed = "letter", keep
+			n.Overlay, n.Read = "letter", keep
 		case sim.EvRoomEntered, sim.EvFightStarted:
 			n.Subject = Subject{}
 		}

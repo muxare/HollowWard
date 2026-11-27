@@ -36,6 +36,7 @@ func (a *App) drawInspector(in model.Inspector) node {
 	growV(grow(sc))
 	add(sc, grow(body))
 	a.keepScroll("inspector:"+in.Title, sc)
+	a.anchor("inspector", sc.AsControl())
 	return sc
 }
 
@@ -112,8 +113,11 @@ func (a *App) drawBar(bar model.ActionBar) node {
 		add(left, a.btn(act, btnStyle{size: fsSmall}))
 	}
 	for _, act := range bar.Extra {
-		add(left, a.btn(act, btnStyle{size: fsSmall, icon: "upkeep", iconCol: colGold}))
+		b := a.btn(act, btnStyle{size: fsSmall, icon: "upkeep", iconCol: colGold})
+		a.anchorNode(act.ID, b) // the Workshop button: a note can point at it
+		add(left, b)
 	}
+	a.anchor("decrees", left.AsControl())
 	out := hbox(sp3, left)
 	if bar.Forecast != "" {
 		col := colText
