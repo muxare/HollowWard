@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
+
+	"hollowward/internal/sim"
 )
 
 // The harness runs tenures in parallel goroutines. Under -race this test
@@ -60,5 +63,75 @@ func TestTargets(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSummarize(t *testing.T) {
+	var won, lid, nobody result
+	won.outcome, won.nights, won.choices.actions = sim.Won, 10, 30
+	won.turned[0], won.mats[1] = 2, 5
+	lid.outcome, lid.nights, lid.dead = sim.LostLid, 4, 3
+	lid.turned[0] = 1
+	nobody.outcome, nobody.nights = sim.LostNoParty, 6
+
+	got, err := summarize("farm", []result{won, lid, nobody})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.name != "farm" || got.n != 3 || got.wins != 1 || got.lid != 1 || got.nobody != 1 {
+		t.Errorf("outcomes: %+v", got)
+	}
+	if got.nights != 20 || got.dead != 3 || got.turned[0] != 3 || got.mats[1] != 5 {
+		t.Errorf("sums: %+v", got)
+	}
+	if got.full != 1 || got.actions != 30 || got.minutes != won.choices.minutes() {
+		t.Errorf("only won tenures count toward playing time: %+v", got)
+	}
+
+	bad := result{err: errors.New("boom")}
+	if _, err := summarize("farm", []result{won, bad}); err == nil {
+		t.Error("a failed tenure must be an error")
+	}
+}
+
+func TestJudge(t *testing.T) {
+	rates := func(random, repair, farm int) map[string]*tally {
+		return map[string]*tally{
+			"random":       {n: 100, wins: random},
+			"repair-worst": {n: 100, wins: repair},
+			"farm":         {n: 100, wins: farm},
+		}
+	}
+	tests := []struct {
+		name    string
+		tallies map[string]*tally
+		check   bool
+		ok      bool
+		err     bool
+		lines   int
+	}{
+		{"met, check", rates(4, 40, 36), true, true, false, 3},
+		{"unmet, check", rates(20, 40, 36), true, false, false, 3},
+		{"unmet, no check", rates(20, 40, 36), false, true, false, 3},
+		{"one policy, check", map[string]*tally{"farm": {n: 1}}, true, false, true, 0},
+		{"one policy, no check", map[string]*tally{"farm": {n: 1}}, false, true, false, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := judge(tt.tallies, tt.check)
+			if v.ok != tt.ok || (v.err != nil) != tt.err || len(v.lines) != tt.lines {
+				t.Errorf("got ok=%v err=%v lines=%d", v.ok, v.err, len(v.lines))
+			}
+		})
+	}
+}
+
+func TestReport(t *testing.T) {
+	tl := &tally{name: "farm", n: 2, wins: 1, full: 1, minutes: 90, actions: 40}
+	got := report([]string{"farm"}, map[string]*tally{"farm": tl}, 2, 7)
+	for _, want := range []string{"2 tenures per policy, seeds 7 to 8", "farm           50.0%", "farm          about 90 minutes (40 combat turns), from 1 full tenures"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
 	}
 }
