@@ -22,7 +22,9 @@ jobs:
         run: go mod verify
       - run: make check
       - run: make balance
+      - run: make balance-same
       - run: make smoke
+      - run: make smoke-mouse
 
   release:
     needs: check

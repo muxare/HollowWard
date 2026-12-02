@@ -4,7 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"graphics.gd/classdb/Input"
+	"graphics.gd/variant/Vector2"
+
+	"hollowward/game/model"
 	"hollowward/internal/content"
 	"hollowward/internal/policy"
 	"hollowward/internal/sim"
@@ -16,22 +21,31 @@ import (
 // ends days until a district turns, sends a party in, fights one room, goes
 // home, and reads the report.
 type autoplay struct {
-	app    *App
-	stage  int
-	wait   int // frames to let the UI settle between presses
-	settle int // frames waited before a screenshot
-	steps  int
-	shot   map[string]bool
-	fought bool
-	seen   map[string]bool // screens visited
-	done   bool
+	app              *App
+	stage            int
+	wait             int // frames to let the UI settle between presses
+	settle           int // frames waited before a screenshot
+	steps            int
+	shot             map[string]bool
+	fought           bool
+	seen             map[string]bool // screens visited
+	done             bool
+	job              *click     // a mouse click in progress
+	mouse            Vector2.XY // where the synthetic mouse is, in window coordinates
+	clicks           int
+	drags            int
+	keys             int
+	tabbed           bool
+	notes            map[string]bool // the old warden\'s notes read on the way
+	snapNext         string          // a picture to take once the screen has settled
+	lateAt, lateWait int             // the late-tenure pictures: which one, and frames left before it is taken
 }
 
 func newAutoplay(a *App) *autoplay {
 	if a.opts.seed == 0 {
 		a.opts.seed = 20261126 // a fixed city, so the smoke test is repeatable
 	}
-	return &autoplay{app: a, shot: map[string]bool{}, seen: map[string]bool{}}
+	return &autoplay{app: a, shot: map[string]bool{}, seen: map[string]bool{}, notes: map[string]bool{}}
 }
 
 func (p *autoplay) fail(format string, args ...any) {
@@ -40,16 +54,56 @@ func (p *autoplay) fail(format string, args ...any) {
 	p.app.quit(1)
 }
 
-// press presses a button by its action id, and fails if no such button is on
-// screen and enabled.
+// press presses a control by its action id, and fails if no such control is
+// on screen and enabled. Under --autoplay-mouse the press is a real click: the
+// mouse is moved to the control, the engine's own hit test must find that
+// control under it, and a button-down and button-up are sent.
 func (p *autoplay) press(id string) bool {
-	if !p.app.press(id) {
-		p.fail("the screen offers no enabled button %q", id)
+	a := p.app
+	h := a.find(id)
+	if h == nil {
+		p.fail("the screen offers no control %q", id)
+		return false
+	}
+	if !h.act.Enabled {
+		p.fail("the control %q is refused: %s", id, h.act.Reason)
+		return false
+	}
+	if a.opts.mouse {
+		p.job = &click{id: id, h: h, before: a.pressed[id]}
+		if h.dragFrom != "" { // done by dragging something onto it
+			from := a.find(h.dragFrom)
+			if from == nil {
+				p.fail("%q is done by dragging %q, which is not on screen", id, h.dragFrom)
+				return false
+			}
+			p.job.h, p.job.to = from, h
+			p.drags++
+		}
+		return true
+	}
+	if !a.press(id) {
+		p.fail("pressing %q did nothing", id)
 		return false
 	}
 	p.wait = 2
 	return true
 }
+
+// act makes a move in a fight the way a player does: an action that needs a
+// target is armed first, then its target is clicked.
+func (p *autoplay) act(c sim.Command) {
+	if p.app.find(actionID(c)) == nil && c.Kind == sim.CmdAct {
+		p.press("arm:" + string(c.Action))
+		return
+	}
+	p.send(c)
+}
+
+// actionID names the UI action for a command.
+func actionID(c sim.Command) string { return model.ActionID(c) }
+
+func tenths(v int) string { return model.Tenths(v) }
 
 // send presses the button that sends a command.
 func (p *autoplay) send(c sim.Command) bool { return p.press(actionID(c)) }
@@ -58,6 +112,25 @@ func (p *autoplay) step() {
 	a := p.app
 	if p.done || a.dirty {
 		return // let the redraw happen first
+	}
+	if p.job != nil {
+		p.runClick()
+		return
+	}
+	if p.snapNext != "" {
+		if p.wait > 0 {
+			p.wait--
+			return
+		}
+		if err := a.snap(p.snapNext); err != nil {
+			p.fail("screenshot: %v", err)
+			return
+		}
+		p.snapNext = ""
+	}
+	if p.stage == 8 {
+		p.late()
+		return
 	}
 	if p.wait > 0 {
 		p.wait--
@@ -89,6 +162,19 @@ func (p *autoplay) step() {
 		return
 	}
 
+	// A player reads the screen's hint and closes it before playing on.
+	if a.hintID != "" && a.find(a.hintID) != nil {
+		if name := "note-" + strings.TrimPrefix(a.hintID, "dismiss-hint:"); a.opts.shots != "" && !p.shot[name] {
+			// When taking pictures, each note is photographed as it first appears.
+			p.shot[name] = true
+			p.wait = 3
+			p.snapNext = filepath.Join(a.opts.shots, name+".png")
+			return
+		}
+		p.notes[a.hintID] = true
+		p.press(a.hintID)
+		return
+	}
 	if a.opts.full && a.screen != "title" && a.screen != "letter" {
 		p.whole()
 		return
@@ -112,24 +198,31 @@ func (p *autoplay) step() {
 	case "combat":
 		p.fought = true
 		s := &a.game.State
-		c := policy.RepairWorst{}.Next(s) // a sound combat move
-		p.send(c)
+		p.act(policy.RepairWorst{}.Next(s)) // a sound combat move
 	case "report":
 		if p.stage == 4 {
 			if !p.finish() {
 				return
 			}
-			if a.opts.shots == "" {
-				p.done = true
-				a.quit(0)
-				return
+			p.stage = 7 // the checks are done: close the report, then stop
+			if a.opts.shots != "" {
+				p.stage = 5 // taking pictures: go on to the Ledger and the end of the tenure
 			}
-			p.stage = 5 // taking pictures: go on to the Ledger and the end of the tenure
 		}
-		p.press("close-report")
-	case "upgrades":
-		p.press("close-upgrades")
+		p.pressKey(Input.KeySpace, "close-report") // Space is the primary action
+	case "workshop":
+		p.press("close-drawer")
 	case "ledger":
+		if a.ch.Tab != "notes" { // one more picture: the notes read so far, kept in the Ledger
+			p.press("tab:notes")
+			return
+		}
+		if !p.shot["ledger-notes"] {
+			p.shot["ledger-notes"] = true
+			p.wait = 3
+			p.snapNext = filepath.Join(a.opts.shots, "ledger-notes.png")
+			return
+		}
 		p.stage = 6
 		p.press("close-ledger")
 	case "summary":
@@ -137,8 +230,7 @@ func (p *autoplay) step() {
 			p.fail("the tenure ended before the script finished (outcome %s)", a.game.State.Outcome)
 			return
 		}
-		p.done = true
-		a.quit(0)
+		p.stage = 8 // the smoke script's pictures are taken: now the late-tenure ones
 	default:
 		p.fail("unknown screen")
 	}
@@ -150,9 +242,21 @@ func (p *autoplay) city() {
 	a := p.app
 	s := &a.game.State
 	switch p.stage {
-	case 5: // pictures: the upgrades, then the Ledger
-		if !p.seen["upgrades"] {
-			p.press("upgrades")
+	case 7: // the report closed on Space: the script is done
+		fmt.Printf("autoplay: done%s\n", p.byMouse())
+		p.done = true
+		a.quit(0)
+		return
+	case 5: // pictures: the city the morning after, the Workshop, then the Ledger
+		if a.opts.shots != "" && !p.shot["city-after"] {
+			p.shot["city-after"] = true
+			if err := a.snap(filepath.Join(a.opts.shots, "city-after.png")); err != nil {
+				p.fail("screenshot: %v", err)
+			}
+			return
+		}
+		if !p.seen["workshop"] {
+			p.press("workshop")
 		} else {
 			p.press("ledger")
 		}
@@ -162,26 +266,45 @@ func (p *autoplay) city() {
 			a.send(policy.RepairWorst{}.Next(s))
 			s = &a.game.State
 		}
-		a.overlay, a.dirty, p.wait = "", true, 3
+		a.ch.Overlay, a.dirty, p.wait = "", true, 3
 		return
 	}
 	if s.Day == 1 {
+		// Three stewards go out three ways: one dragged onto its district, one
+		// clicked and then its district clicked, one sent from the inspector.
 		for i, post := range s.Stewards {
-			want := content.DistrictID(i)
-			if post.District != want {
-				if a.selected != want {
+			want := [...]content.DistrictID{content.Docks, content.Watch, content.Market}[i]
+			if post.District == want {
+				continue
+			}
+			assign := actionID(sim.AssignSteward(i, want, content.NoNeed, -1))
+			switch i {
+			case 0:
+				if a.ch.Armed >= 0 {
+					p.fail("a steward is armed before any was clicked")
+					return
+				}
+				p.press(assign) // nothing is armed, so the only way is the drop
+			case 1:
+				if a.ch.Armed != i {
+					p.press(fmt.Sprintf("steward:%d", i))
+					return
+				}
+				p.press(assign)
+			default:
+				if a.ch.Selected != want {
 					p.press("select:" + want.Slug())
 					return
 				}
-				p.send(sim.AssignSteward(i, want, content.NoNeed, -1))
-				return
+				p.press(assign)
 			}
+			return
 		}
 		p.stage = 2
 	} else {
 		for i, post := range s.Stewards {
 			if post.District.Valid() {
-				if a.selected != post.District {
+				if a.ch.Selected != post.District {
 					p.press("select:" + post.District.Slug())
 					return
 				}
@@ -202,13 +325,20 @@ func (p *autoplay) city() {
 		p.fail("twelve days and no district has turned")
 		return
 	}
-	p.send(sim.EndDay())
+	// By keyboard: Tab to the next district once, then E ends the day.
+	if !p.tabbed {
+		p.tabbed = true
+		next := content.DistrictID((int(a.ch.Selected) + 1) % int(content.NumDistricts))
+		p.pressKey(Input.KeyTab, "select:"+next.Slug())
+		return
+	}
+	p.pressKey(Input.KeyE, actionID(sim.EndDay()))
 }
 
 func (p *autoplay) dusk() {
 	a := p.app
 	s := &a.game.State
-	if !a.target.Valid() || s.Hollows[a.target] == nil {
+	if !a.ch.Target.Valid() || s.Hollows[a.ch.Target] == nil {
 		p.send(sim.StayHome()) // a quiet night
 		return
 	}
@@ -218,7 +348,7 @@ func (p *autoplay) dusk() {
 		if s.Citizens[i].Alive && want < content.T.MaxParty {
 			want++
 			picked := false
-			for _, id := range a.party {
+			for _, id := range a.ch.Party {
 				picked = picked || id == i
 			}
 			if !picked {
@@ -228,7 +358,7 @@ func (p *autoplay) dusk() {
 		}
 	}
 	p.stage = 3
-	p.send(sim.SendParty(a.target, a.party...))
+	p.send(sim.SendParty(a.ch.Target, a.ch.Party...))
 }
 
 // hollow walks deeper until one room has been fought, then goes home.
@@ -259,6 +389,13 @@ func (p *autoplay) finish() bool {
 			return false
 		}
 	}
+	// The first night teaches as it goes: each of these notes must have come up.
+	for _, want := range []string{"stewards", "tonight", "turning", "party", "hollow", "fight"} {
+		if !p.notes["dismiss-hint:"+want] {
+			p.fail("the first night never showed the old warden's note %q", want)
+			return false
+		}
+	}
 	turned := 0
 	for _, h := range s.Hollows {
 		if h != nil {
@@ -270,8 +407,8 @@ func (p *autoplay) finish() bool {
 		p.fail("no room was fought")
 	case turned == 0:
 		p.fail("went home, but no district is still turned")
-	case len(a.report) == 0 || len(reportLines(a.report)) == 0:
-		p.fail("the after-action report is empty")
+	case len(a.report) == 0 || a.find("close-report") == nil:
+		p.fail("the dawn report is empty")
 	case len(a.ledger.Entries) == 0:
 		p.fail("a fight was fought and the Ledger recorded nothing")
 	case !a.hasSave():
@@ -287,8 +424,8 @@ func (p *autoplay) finish() bool {
 			p.fail("the save on disk is not the game in play")
 			return false
 		}
-		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s\n",
-			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer))
+		fmt.Printf("autoplay: ok. %d steps, day %d, %d district turned, %d Ledger entries, Dreamer %s, %d notes read\n",
+			p.steps, s.Day, turned, len(a.ledger.Entries), tenths(s.Dreamer), len(p.notes))
 		return true
 	}
 	return false
@@ -296,7 +433,7 @@ func (p *autoplay) finish() bool {
 
 // whole plays an entire tenure through the buttons, with the careful warden
 // choosing. Every command the warden wants must be on offer on some screen,
-// and this walks the UI to it: it opens the right district, the upgrades
+// and this walks the UI to it: it opens the right district, the Workshop
 // screen, the right hollow, and ticks the right citizens.
 func (p *autoplay) whole() {
 	a := p.app
@@ -317,18 +454,18 @@ func (p *autoplay) whole() {
 			p.fail("the Ledger counts %d finished tenures, want 1", a.ledger.Tenures)
 			return
 		}
-		fmt.Printf("autoplay: ok. A whole tenure through the UI: %d steps, %s after %d nights, screens %d\n", p.steps, s.Outcome, s.Nights, len(p.seen))
+		fmt.Printf("autoplay: ok. A whole tenure through the UI: %d steps, %s after %d nights, screens %d, notes read %d\n", p.steps, s.Outcome, s.Nights, len(p.seen), len(p.notes))
 		p.done = true
 		a.quit(0)
 		return
 	}
 	c := policy.RepairWorst{}.Next(s)
 	open := func(d content.DistrictID) bool { // make sure the district's panel is showing
-		if a.screen == "upgrades" {
-			p.press("close-upgrades")
+		if a.screen == "workshop" {
+			p.press("close-drawer")
 			return false
 		}
-		if a.selected != d {
+		if a.ch.Selected != d {
 			p.press("select:" + d.Slug())
 			return false
 		}
@@ -352,12 +489,12 @@ func (p *autoplay) whole() {
 			if !open(c.District) {
 				return
 			}
-		} else if a.screen != "upgrades" {
-			p.press("upgrades")
+		} else if a.screen != "workshop" {
+			p.press("workshop")
 			return
 		}
 	case sim.CmdSendParty:
-		if a.target != c.District {
+		if a.ch.Target != c.District {
 			p.press("hollow:" + c.District.Slug())
 			return
 		}
@@ -365,15 +502,15 @@ func (p *autoplay) whole() {
 		for _, id := range c.Citizens {
 			want[id] = true
 		}
-		for _, id := range a.party { // untick anyone the warden does not want
+		for _, id := range a.ch.Party { // untick anyone the warden does not want
 			if !want[id] {
 				p.press(fmt.Sprintf("pick:%d", id))
 				return
 			}
 		}
-		if len(a.party) < len(c.Citizens) {
+		if len(a.ch.Party) < len(c.Citizens) {
 			have := map[int]bool{}
-			for _, id := range a.party {
+			for _, id := range a.ch.Party {
 				have[id] = true
 			}
 			for _, id := range c.Citizens {
@@ -383,12 +520,19 @@ func (p *autoplay) whole() {
 				}
 			}
 		}
-		c = sim.SendParty(c.District, a.party...) // the same people, in the order they were ticked
+		c = sim.SendParty(c.District, a.ch.Party...) // the same people, in the order they were ticked
 	}
-	if a.screen == "upgrades" && c.Kind != sim.CmdBuyUpgrade {
-		p.press("close-upgrades")
+	if a.screen == "workshop" && c.Kind != sim.CmdBuyUpgrade {
+		p.press("close-drawer")
 		return
 	}
-	p.send(c)
+	switch {
+	case c.Kind == sim.CmdStayHome && a.find("stay-home") == nil:
+		p.press("ask:stay-home") // with a hollow open, "Send nobody" asks first
+	case c.Kind == sim.CmdAct:
+		p.act(c)
+	default:
+		p.send(c)
+	}
 	p.wait = 0
 }

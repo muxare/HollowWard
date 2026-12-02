@@ -19,17 +19,20 @@ Written in Go on the Godot engine, joined by [graphics.gd](https://github.com/qu
 | `make check` | `go vet`, lint and race tests. Must pass before every commit. |
 | `make run` | Play in a window. |
 | `make editor` | Open the Godot editor on `graphics/`. |
-| `make smoke` | Start headless and autoplay one day and one night through the UI's buttons. |
-| `make smoke-full` | Autoplay a whole tenure through the UI's buttons. |
-| `make shots` | Play the smoke script in a window on a virtual display and save a PNG of every screen (Linux, needs xvfb). |
+| `make smoke` | Start headless and autoplay one day and one night through the UI's own actions. |
+| `make smoke-mouse` | The same, but every press is a synthetic mouse click or drag, checked against the engine's hit test. |
+| `make smoke-full` | Autoplay a whole tenure through the UI's actions, on nine seeds. |
+| `make shots` | Save a PNG of every screen and of four late-tenure states, at four window sizes (Linux, needs xvfb). |
+| `make swatch` | Save a picture of the design system: every colour, icon and widget. |
 | `make balance` | 1,000 tenures per scripted policy, with the balance targets. |
+| `make balance-same` | Fail unless `make balance` prints what it printed before the UI rebuild. |
 | `go run ./cmd/simcli play -policy farm -nights 0` | Play a whole tenure in the terminal. |
 | `go run ./cmd/simcli generate -seed 7` | Print a hollow as text. |
 | `make build` | Desktop builds into `releases/` (`build-linux`, `build-macos`, `build-windows`). |
 
 ## Playing
 
-`make run`. Twenty nights. By day, open a district, send your three stewards where the city is slipping, answer the event, issue a decree if you can pay for it, and end the day. At dusk the most neglected district turns, if its Neglect is 40 or more. Send up to four citizens in, or leave it open and let it feed the Dreamer. Hover over anything to see why it exists.
+`make run`. Twenty nights. By day, drag your three stewards onto the districts that are slipping (or click a steward, then a district), answer the event, issue a decree if you can pay for it, and end the day. The Tonight panel says what dusk will do if the day ended now. At dusk the most neglected district turns, if its Neglect is 40 or more. Send up to four citizens in, or leave it open and let it feed the Dreamer. Notes in the old warden's hand turn up as each rule first matters; they are kept in the Ledger, under Notes. Click anything to see why it exists. Keys: E ends the day, 1 to 3 pick a steward or a combat action, Tab cycles districts, Space is the primary action, L opens the Ledger, Esc closes or lets go.
 
 ## Layout
 
@@ -42,9 +45,10 @@ internal/content/    districts, enemies, abilities, events and text as Go data
 internal/content/tuning.go   every number
 internal/policy/     scripted players
 game/                the Godot presentation; the only package that imports graphics.gd
+game/model/          view models: what each screen shows, as plain Go data
 graphics/            Godot project and assets, managed by gd
 ```
 
 ## Documents
 
-`DESIGN.md` the design. `PLAN.md` tasks per milestone. `QUESTIONS.md` open questions. `DECISIONS.md` choices made where the spec was silent. `IDEAS.md` out-of-scope ideas. `PROGRESS.md` done, next, known issues.
+`DESIGN.md` the design. `UI_DESIGN.md` the plan for the screens. `PLAN.md` tasks per milestone. `QUESTIONS.md` open questions. `DECISIONS.md` choices made where the spec was silent. `IDEAS.md` out-of-scope ideas. `PROGRESS.md` done, next, known issues.

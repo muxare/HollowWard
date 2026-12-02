@@ -145,6 +145,12 @@ func (s *State) endDay(l *log) error {
 	if s.Card != nil && !s.Card.Resolved {
 		return ErrEventPending
 	}
+	s.closeDay(l)
+	return nil
+}
+
+// closeDay is the day tick and the dusk after it. Forecast runs it on a copy.
+func (s *State) closeDay(l *log) {
 	s.stewardsWork(l)
 	s.produce(l)
 	s.decay(l)
@@ -153,7 +159,6 @@ func (s *State) endDay(l *log) error {
 	}
 	l.add(EvDayEnded)
 	s.dusk(l)
-	return nil
 }
 
 func (s *State) stewardsWork(l *log) {

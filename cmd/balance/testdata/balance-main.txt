@@ -1,0 +1,31 @@
+1000 tenures per policy, seeds 1 to 1000, 20 nights each
+
+policy          wins  nights      lid   nobody   dead  dreamer
+random          0.0%    3.01   100.0%     0.0%   0.33    100.0
+repair-worst   41.0%   15.87    59.0%     0.0%   1.59     97.5
+farm           57.6%   17.59    42.4%     0.0%   1.49     95.6
+
+wins: share of tenures that survived every night. nights: mean nights survived.
+lid, nobody: share lost to the Dreamer, or to having no citizen left. dead: mean citizens lost. dreamer: mean final meter.
+
+How often each district turned, per tenure:
+policy           Market     Watch     Docks    Temple     Mills Tenements       all  cleared
+random             0.64      0.65      0.73      0.49      0.71      0.78      4.00     0.01
+repair-worst       0.53      0.77      1.11      0.21      1.45      2.19      6.26     5.91
+farm              11.07      0.18      0.23      0.06      0.34      0.43     12.30    11.92
+
+Materials in hand at the end, per tenure:
+policy        hungerbone  ash-masks   blackcap
+random               0.8        0.8        0.8
+repair-worst         1.5        1.5        0.9
+farm                 3.9        1.7        1.3
+
+Estimated playing time of a full 20-night tenure, at a new player's pace:
+repair-worst  about 65 minutes (157 combat turns), from 410 full tenures
+farm          about 89 minutes (297 combat turns), from 576 full tenures
+An estimate from counted decisions (45s a day in the city, 7s a combat turn, and so on). Only a person can measure it.
+
+Targets:
+  random wins under 10%: 0.0% (met)
+  repair-worst wins 30 to 50%: 41.0% (met)
+  farm wins at least 80% of repair-worst (32.8%): 57.6% (met)
