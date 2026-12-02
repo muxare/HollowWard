@@ -135,3 +135,26 @@ func TestReport(t *testing.T) {
 		}
 	}
 }
+
+func TestVerdictString(t *testing.T) {
+	if got := (verdict{ok: true}).String(); got != "" {
+		t.Errorf("a verdict without targets renders %q, want nothing", got)
+	}
+	v := verdict{lines: []target{{"a (met)", true}, {"b (NOT MET)", false}, {"c (met)", true}}}
+	want := "\nTargets:\n  a (met)\n  b (NOT MET)\n  c (met)\n"
+	if got := v.String(); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestSelectPolicies(t *testing.T) {
+	if got, err := selectPolicies("all"); err != nil || len(got) != 3 {
+		t.Errorf("all: %v %v", got, err)
+	}
+	if got, err := selectPolicies("farm"); err != nil || len(got) != 1 || got[0] != "farm" {
+		t.Errorf("farm: %v %v", got, err)
+	}
+	if _, err := selectPolicies("pacifist"); err == nil {
+		t.Error("an unknown policy must be an error")
+	}
+}

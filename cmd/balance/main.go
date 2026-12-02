@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -147,12 +148,9 @@ func run(args []string, out io.Writer) (bool, error) {
 	if err := fs.Parse(args); err != nil {
 		return false, err
 	}
-	names := policy.Names()
-	if *which != "all" {
-		if _, err := policy.New(*which, 1); err != nil {
-			return false, err
-		}
-		names = []string{*which}
+	names, err := selectPolicies(*which)
+	if err != nil {
+		return false, err
 	}
 
 	tallies := map[string]*tally{}
@@ -164,15 +162,21 @@ func run(args []string, out io.Writer) (bool, error) {
 		tallies[name] = &t
 	}
 
-	io.WriteString(out, report(names, tallies, *n, *seed))
 	v := judge(tallies, *check)
-	if len(v.lines) > 0 {
-		fmt.Fprintf(out, "\nTargets:\n")
-		for _, line := range v.lines {
-			fmt.Fprintf(out, "  %s\n", line.text)
-		}
-	}
+	io.WriteString(out, report(names, tallies, *n, *seed)+v.String())
 	return v.ok, v.err
+}
+
+// selectPolicies turns the -policy flag into the policies to run: every one
+// for "all", else the one named, which must exist.
+func selectPolicies(which string) ([]string, error) {
+	if which == "all" {
+		return policy.Names(), nil
+	}
+	if slices.Contains(policy.Names(), which) {
+		return []string{which}, nil
+	}
+	return nil, fmt.Errorf("no policy called %q (have %v)", which, policy.Names())
 }
 
 // play runs tenures seed to seed+n-1 of one policy on the given number of
@@ -283,6 +287,19 @@ type verdict struct {
 	lines []target
 	ok    bool
 	err   error
+}
+
+// String renders the targets section, or nothing when there are no targets.
+func (v verdict) String() string {
+	if len(v.lines) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nTargets:\n")
+	for _, line := range v.lines {
+		fmt.Fprintf(&b, "  %s\n", line.text)
+	}
+	return b.String()
 }
 
 // judge decides the run's result from the tallies. Without -check the run
