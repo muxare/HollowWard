@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -147,118 +148,178 @@ func run(args []string, out io.Writer) (bool, error) {
 	if err := fs.Parse(args); err != nil {
 		return false, err
 	}
-	names := policy.Names()
-	if *which != "all" {
-		if _, err := policy.New(*which, 1); err != nil {
-			return false, err
-		}
-		names = []string{*which}
+	names, err := selectPolicies(*which)
+	if err != nil {
+		return false, err
 	}
 
 	tallies := map[string]*tally{}
 	for _, name := range names {
-		t := &tally{name: name, n: *n}
-		tallies[name] = t
-		results := make([]result, *n)
-		var wg sync.WaitGroup
-		jobs := make(chan int)
-		for w := 0; w < max(*workers, 1); w++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for i := range jobs {
-					results[i] = tenure(name, *seed+uint64(i)) // each index is written by one goroutine only
-				}
-			}()
+		t, err := summarize(name, play(name, *n, *seed, *workers))
+		if err != nil {
+			return false, err
 		}
-		for i := 0; i < *n; i++ {
-			jobs <- i
-		}
-		close(jobs)
-		wg.Wait()
-		for _, r := range results {
-			if r.err != nil {
-				return false, r.err
-			}
-			switch r.outcome {
-			case sim.Won:
-				t.wins++
-			case sim.LostLid:
-				t.lid++
-			case sim.LostNoParty:
-				t.nobody++
-			}
-			t.nights += r.nights
-			t.dreamer += r.dreamer
-			t.dead += r.dead
-			t.cleared += r.cleared
-			for d := range r.turned {
-				t.turned[d] += r.turned[d]
-			}
-			for f := range r.mats {
-				t.mats[f] += r.mats[f]
-			}
-			if r.outcome == sim.Won {
-				t.full++
-				t.minutes += r.choices.minutes()
-				t.actions += r.choices.actions
-			}
-		}
+		tallies[name] = &t
 	}
 
-	fmt.Fprintf(out, "%d tenures per policy, seeds %d to %d, %d nights each\n\n", *n, *seed, *seed+uint64(*n)-1, content.T.Nights)
-	fmt.Fprintf(out, "%-13s %6s %7s %8s %8s %6s %8s\n", "policy", "wins", "nights", "lid", "nobody", "dead", "dreamer")
+	v := judge(tallies, *check)
+	io.WriteString(out, report(names, tallies, *n, *seed)+v.String())
+	return v.ok, v.err
+}
+
+// selectPolicies turns the -policy flag into the policies to run: every one
+// for "all", else the one named, which must exist.
+func selectPolicies(which string) ([]string, error) {
+	if which == "all" {
+		return policy.Names(), nil
+	}
+	if slices.Contains(policy.Names(), which) {
+		return []string{which}, nil
+	}
+	return nil, fmt.Errorf("no policy called %q (have %v)", which, policy.Names())
+}
+
+// play runs tenures seed to seed+n-1 of one policy on the given number of
+// goroutines. results[i] is the tenure with seed+i, whatever the worker count.
+func play(name string, n int, seed uint64, workers int) []result {
+	results := make([]result, n)
+	var wg sync.WaitGroup
+	jobs := make(chan int)
+	for w := 0; w < max(workers, 1); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				results[i] = tenure(name, seed+uint64(i)) // each index is written by one goroutine only
+			}
+		}()
+	}
+	for i := 0; i < n; i++ {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	return results
+}
+
+// summarize folds the tenures of one policy into a tally. It returns the
+// first tenure's error, in seed order, if any failed.
+func summarize(name string, results []result) (tally, error) {
+	t := tally{name: name, n: len(results)}
+	for _, r := range results {
+		if r.err != nil {
+			return tally{}, r.err
+		}
+		switch r.outcome {
+		case sim.Won:
+			t.wins++
+		case sim.LostLid:
+			t.lid++
+		case sim.LostNoParty:
+			t.nobody++
+		}
+		t.nights += r.nights
+		t.dreamer += r.dreamer
+		t.dead += r.dead
+		t.cleared += r.cleared
+		for d := range r.turned {
+			t.turned[d] += r.turned[d]
+		}
+		for f := range r.mats {
+			t.mats[f] += r.mats[f]
+		}
+		if r.outcome == sim.Won {
+			t.full++
+			t.minutes += r.choices.minutes()
+			t.actions += r.choices.actions
+		}
+	}
+	return t, nil
+}
+
+// report renders the four tables, without the targets, as text.
+func report(names []string, tallies map[string]*tally, n int, seed uint64) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d tenures per policy, seeds %d to %d, %d nights each\n\n", n, seed, seed+uint64(n)-1, content.T.Nights)
+	fmt.Fprintf(&b, "%-13s %6s %7s %8s %8s %6s %8s\n", "policy", "wins", "nights", "lid", "nobody", "dead", "dreamer")
 	for _, name := range names {
 		t := tallies[name]
 		fn := float64(t.n)
-		fmt.Fprintf(out, "%-13s %5.1f%% %7.2f %7.1f%% %7.1f%% %6.2f %8.1f\n", t.name, t.winRate(), float64(t.nights)/fn,
+		fmt.Fprintf(&b, "%-13s %5.1f%% %7.2f %7.1f%% %7.1f%% %6.2f %8.1f\n", t.name, t.winRate(), float64(t.nights)/fn,
 			100*float64(t.lid)/fn, 100*float64(t.nobody)/fn, float64(t.dead)/fn, float64(t.dreamer)/fn/10)
 	}
-	fmt.Fprintf(out, "\nwins: share of tenures that survived every night. nights: mean nights survived.\nlid, nobody: share lost to the Dreamer, or to having no citizen left. dead: mean citizens lost. dreamer: mean final meter.\n")
+	fmt.Fprintf(&b, "\nwins: share of tenures that survived every night. nights: mean nights survived.\nlid, nobody: share lost to the Dreamer, or to having no citizen left. dead: mean citizens lost. dreamer: mean final meter.\n")
 
-	fmt.Fprintf(out, "\nHow often each district turned, per tenure:\n%-13s", "policy")
+	fmt.Fprintf(&b, "\nHow often each district turned, per tenure:\n%-13s", "policy")
 	for d := content.DistrictID(0); d < content.NumDistricts; d++ {
-		fmt.Fprintf(out, " %9s", d)
+		fmt.Fprintf(&b, " %9s", d)
 	}
-	fmt.Fprintf(out, " %9s %8s\n", "all", "cleared")
+	fmt.Fprintf(&b, " %9s %8s\n", "all", "cleared")
 	for _, name := range names {
 		t := tallies[name]
 		fn, all := float64(t.n), 0
-		fmt.Fprintf(out, "%-13s", t.name)
+		fmt.Fprintf(&b, "%-13s", t.name)
 		for d := range t.turned {
-			fmt.Fprintf(out, " %9.2f", float64(t.turned[d])/fn)
+			fmt.Fprintf(&b, " %9.2f", float64(t.turned[d])/fn)
 			all += t.turned[d]
 		}
-		fmt.Fprintf(out, " %9.2f %8.2f\n", float64(all)/fn, float64(t.cleared)/fn)
+		fmt.Fprintf(&b, " %9.2f %8.2f\n", float64(all)/fn, float64(t.cleared)/fn)
 	}
-	fmt.Fprintf(out, "\nMaterials in hand at the end, per tenure:\n%-13s %10s %10s %10s\n", "policy", content.Hunger.Material(), content.Riot.Material(), content.Rot.Material())
+	fmt.Fprintf(&b, "\nMaterials in hand at the end, per tenure:\n%-13s %10s %10s %10s\n", "policy", content.Hunger.Material(), content.Riot.Material(), content.Rot.Material())
 	for _, name := range names {
 		t := tallies[name]
-		fmt.Fprintf(out, "%-13s %10.1f %10.1f %10.1f\n", t.name, float64(t.mats[0])/float64(t.n), float64(t.mats[1])/float64(t.n), float64(t.mats[2])/float64(t.n))
+		fmt.Fprintf(&b, "%-13s %10.1f %10.1f %10.1f\n", t.name, float64(t.mats[0])/float64(t.n), float64(t.mats[1])/float64(t.n), float64(t.mats[2])/float64(t.n))
 	}
 
-	fmt.Fprintf(out, "\nEstimated playing time of a full %d-night tenure, at a new player's pace:\n", content.T.Nights)
+	fmt.Fprintf(&b, "\nEstimated playing time of a full %d-night tenure, at a new player's pace:\n", content.T.Nights)
 	for _, name := range names {
 		if t := tallies[name]; t.full > 0 {
-			fmt.Fprintf(out, "%-13s about %.0f minutes (%d combat turns), from %d full tenures\n", t.name, t.minutes/float64(t.full), t.actions/t.full, t.full)
+			fmt.Fprintf(&b, "%-13s about %.0f minutes (%d combat turns), from %d full tenures\n", t.name, t.minutes/float64(t.full), t.actions/t.full, t.full)
 		}
 	}
-	fmt.Fprintf(out, "An estimate from counted decisions (%ds a day in the city, %ds a combat turn, and so on). Only a person can measure it.\n", secDay, secAction)
+	fmt.Fprintf(&b, "An estimate from counted decisions (%ds a day in the city, %ds a combat turn, and so on). Only a person can measure it.\n", secDay, secAction)
+	return b.String()
+}
 
-	ok := true
-	if rnd, rep, farm := tallies["random"], tallies["repair-worst"], tallies["farm"]; rnd != nil && rep != nil && farm != nil {
-		fmt.Fprintf(out, "\nTargets:\n")
-		for _, line := range targets(rnd.winRate(), rep.winRate(), farm.winRate()) {
-			fmt.Fprintf(out, "  %s\n", line.text)
-			ok = ok && line.met
+// verdict is what the targets say: the lines to print, whether the run
+// passes, and an error when -check cannot be answered.
+type verdict struct {
+	lines []target
+	ok    bool
+	err   error
+}
+
+// String renders the targets section, or nothing when there are no targets.
+func (v verdict) String() string {
+	if len(v.lines) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nTargets:\n")
+	for _, line := range v.lines {
+		fmt.Fprintf(&b, "  %s\n", line.text)
+	}
+	return b.String()
+}
+
+// judge decides the run's result from the tallies. Without -check the run
+// always passes; the targets are still reported when every policy ran.
+func judge(tallies map[string]*tally, check bool) verdict {
+	rnd, rep, farm := tallies["random"], tallies["repair-worst"], tallies["farm"]
+	if rnd == nil || rep == nil || farm == nil {
+		if check {
+			return verdict{err: fmt.Errorf("-check needs every policy; run with -policy all")}
 		}
-	} else if *check {
-		return false, fmt.Errorf("-check needs every policy; run with -policy all")
+		return verdict{ok: true}
 	}
-	if !*check {
-		return true, nil
+	v := verdict{lines: targets(rnd.winRate(), rep.winRate(), farm.winRate()), ok: true}
+	for _, line := range v.lines {
+		v.ok = v.ok && line.met
 	}
-	return ok, nil
+	if !check {
+		v.ok = true
+	}
+	return v
 }
 
 type target struct {
